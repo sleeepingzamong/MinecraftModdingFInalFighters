@@ -124,7 +124,8 @@ public class StunManager {
         }
     }
 
-    // PlayerTickHub가 매 틱 호출: 지속 슬로우 + 별 파티클
+    // PlayerTickHub가 매 틱 호출: 지속 슬로우
+    // (스턴 표시는 STUNNED 효과 → StatusSync → 클라 StatusFxRenderEvents가 온몸 전기로 그림. 예전 별 파티클은 치명타와 헷갈려서 뺌)
     public static void tick(ServerPlayer player, ServerLevel level) {
         Long until = STUNNED_UNTIL.get(player.getUUID());
         if (until == null) {
@@ -137,10 +138,5 @@ public class StunManager {
             return;
         }
         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 12, 5, false, false));
-        if (now % 8 == 0) {
-            level.sendParticles(ParticleTypes.CRIT,
-                    player.getX(), player.getEyeY() + 0.5D, player.getZ(),
-                    2, 0.25D, 0.1D, 0.25D, 0.02D);
-        }
     }
 }

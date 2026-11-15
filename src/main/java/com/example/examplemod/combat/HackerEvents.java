@@ -47,6 +47,7 @@ public class HackerEvents {
 
     private static final Map<UUID, Deque<Vec3>> HISTORY = new HashMap<>();        // 최근 3초 위치 기록
     private static final Map<UUID, Long> BUG_IGNORE_UNTIL = new HashMap<>();      // 버그 무시 종료 시각
+    private static final Map<UUID, Long> LAST_BLOCK_SOUND = new HashMap<>();      // 막아냄 소리 마지막 재생 시각 (중복 방지)
     private static final Map<UUID, Long> HACKED_UNTIL = new HashMap<>();          // 해킹당한 플레이어 (사망 시 조기 해제용)
     private static final List<GlitchBomb> PENDING_GLITCH = new ArrayList<>();     // 터지기를 기다리는 잔상
 
@@ -56,7 +57,7 @@ public class HackerEvents {
     public static void rollback(ServerPlayer player, ServerLevel level) {
         Deque<Vec3> history = HISTORY.get(player.getUUID());
         if (history == null || history.isEmpty()) {
-            player.sendSystemMessage(Component.literal("위치 기록이 없습니다."));
+            Notice.fail(player, "위치 기록이 없습니다.");
             StaminaManager.recoverStamina(player, 1);   // 헛방이면 환불
             return;
         }
@@ -132,7 +133,7 @@ public class HackerEvents {
         ServerPlayer target = findLookPlayer(player, level, HACK_RANGE);
         if (target == null) {
             // SkillManager가 미리 막지만 만약을 위해 — 게이지 전액 환불
-            player.sendSystemMessage(Component.literal("대상(플레이어)이 없습니다."));
+            Notice.fail(player, "대상(플레이어)이 없습니다.");
             UltimateGaugeManager.addGauge(player, UltimateGaugeManager.MAX_GAUGE);
             return;
         }
@@ -165,6 +166,17 @@ public class HackerEvents {
         if (victim.level() instanceof ServerLevel level) {
             level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
                     victim.getX(), victim.getY() + 1.0D, victim.getZ(), 5, 0.3D, 0.4D, 0.3D, 0.2D);
+            // 막아냄 "치지직" — 연달아 맞아도 소리가 겹쳐 뭉개지지 않게 0.4초에 한 번만, 음량도 작게
+            // (사용자 "맞을 때 소리가 좀 크게 뭉개져" → 간격 0.2→0.4초, 음량 1.0→0.7, 소리 자체도 0.27초로 짧고
+            //  저음 웅웅거림 없이 또렷하게 다시 만듦 — 예전보다 약 9dB 작게 들림)
+            long now = level.getGameTime();
+            Long last = LAST_BLOCK_SOUND.get(victim.getUUID());
+            if (last == null || now - last >= 8) {
+                LAST_BLOCK_SOUND.put(victim.getUUID(), now);
+                level.playSound(null, victim.getX(), victim.getY() + 1.0D, victim.getZ(),
+                        com.example.examplemod.registry.ModSounds.HACKER_BLOCK.get(),
+                        net.minecraft.sounds.SoundSource.PLAYERS, 0.7F, 0.95F + level.getRandom().nextFloat() * 0.1F);
+            }
         }
     }
 

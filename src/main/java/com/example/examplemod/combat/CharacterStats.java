@@ -45,7 +45,7 @@ public class CharacterStats {
         }
         return switch (characterType) {
             case MONKEY -> 70;    // z·x 3.5초
-            case CYBORG -> 20;    // z·x 1초
+            case CYBORG -> skillType == SkillType.SKILL_1 ? 80 : 20;   // Z 부스터 돌진 4초 (광전사 돌진과 같음), X 분신 1초
             case DOJUK -> skillType == SkillType.SKILL_1 ? 40 : 0;    // Z 순간이동 2초 (X는 표창→돌진 재입력이라 자체 관리)
             case GAMBLER -> skillType == SkillType.SKILL_1 ? 20 : 60; // Z 코인 1초, X 카드 3초
             case HAMMER -> skillType == SkillType.SKILL_1 ? 100 : 0;  // Z 투척 5초 (X는 자체 쿨 관리)

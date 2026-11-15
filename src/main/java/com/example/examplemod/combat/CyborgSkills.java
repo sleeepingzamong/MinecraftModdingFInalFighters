@@ -17,44 +17,12 @@ import net.minecraft.world.phys.Vec3;
 
 public class CyborgSkills implements CharacterSkills {
 
-    // 복사 보관함에 스킬이 있는지 (SkillManager가 자원 소모 전에 확인)
-    public static boolean hasCopiedSkill(ServerPlayer player) {
-        return player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA)
-                .map(d -> d.getCopiedCharacter() != CharacterType.NONE && d.getCopiedSlot() != null)
-                .orElse(false);
-    }
-
     @Override
     public void useSkill1(ServerPlayer player, int chargeTick) {
-        // Z 스킬: 마지막에 맞은 투사체 스킬을 +10% 데미지로 되돌려준 뒤 소모
-        // (복사 없음 체크는 SkillManager가 스태미나 소모 전에 함)
-        CharacterType copied = player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA)
-                .map(PlayerCombatData::getCopiedCharacter).orElse(CharacterType.NONE);
-        SkillType slot = player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA)
-                .map(PlayerCombatData::getCopiedSlot).orElse(null);
-
-        if (copied == CharacterType.NONE || slot == null) {
-            return;   // 안전장치 (정상 흐름에선 도달 안 함)
+        // Z 스킬: 부스터 돌진 (앞으로 돌진 → 처음 부딪힌 적 박치기). 이전의 "맞은 투사체 스킬 복사" Z는 2026-10 교체로 삭제
+        if (player.level() instanceof ServerLevel level) {
+            CyborgBoosterEvents.start(player, level);
         }
-
-        SkillManager.castCopiedSkill(player, copied, slot, chargeTick);
-
-        // 도적 X(표창→돌진)는 2단 스킬 — 표창 단계에선 복사를 유지해야
-        // 명중 후 Z 재입력으로 돌진까지 쓸 수 있다. 돌진을 시작한 입력에서만 소모.
-        boolean dojukKnifePhase = copied == CharacterType.DOJUK && slot == SkillType.SKILL_2
-                && player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA)
-                        .map(d -> d.getDojukDashTicks() <= 0)
-                        .orElse(false);
-        if (dojukKnifePhase) {
-            return;   // 복사 유지 (표식 3초 안에 Z 재입력 = 돌진)
-        }
-
-        // 소모: 보관함 비우기
-        player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA).ifPresent(data -> {
-            data.setCopiedCharacter(CharacterType.NONE);
-            data.setCopiedSlot(null);
-        });
-        CombatSync.syncStats(player);   // HUD 복사 스킬 표시 → 없음
     }
 
     // 분신 소환 가능 여부 (최대 2개) — SkillManager가 자원 소모 전에 확인
@@ -126,5 +94,10 @@ public class CyborgSkills implements CharacterSkills {
         // 시전자 클라에 반동 연출 시작 알림 (충전 40틱 + 발사 60틱)
         com.example.examplemod.network.ModMessages.sendToPlayer(
                 new com.example.examplemod.network.LaserStateS2CPacket(40, 60), player);
+
+        // 머리 위 충전 배터리 (모두에게 — 2초 동안 칸이 하나씩 차고 가득 차면 발사)
+        com.example.examplemod.network.ModMessages.sendToTrackingAndSelf(
+                com.example.examplemod.network.FxS2CPacket.onEntity(
+                        com.example.examplemod.network.FxS2CPacket.CYBORG_BATTERY, player.getId(), 40, 0), player);
     }
 }

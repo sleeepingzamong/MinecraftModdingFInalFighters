@@ -90,23 +90,13 @@ public class HammerUltimateEvents {
         level.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 1.0F, 0.6F);
 
-        // 균열 파티클: 부챗살 9줄 × 0.5블록 간격 — 그 지점 바닥 블록의 파편이 튐
+        // 균열: 부챗살 9줄(정면 ±45°)로 바닥에 노란 빛 균열이 0.3초 만에 끝까지 갈라지고 2초에 걸쳐 식음.
+        // 예전 블록 파편 파티클(마크 기본 효과)은 뺌 — 그림은 클라 ClientSkillFx가 지형 높이를 따라 그림 (허공은 끊김)
         double baseYaw = Math.atan2(look.z, look.x);
-        for (int ray = 0; ray <= 8; ray++) {
-            double angle = baseYaw + Math.toRadians(-45 + ray * 11.25);
-            double dirX = Math.cos(angle), dirZ = Math.sin(angle);
-            for (double dist = 1.0; dist <= RANGE; dist += 0.5) {
-                double px = player.getX() + dirX * dist;
-                double pz = player.getZ() + dirZ * dist;
-                BlockPos below = BlockPos.containing(px, player.getY() - 0.5, pz);
-                BlockState state = level.getBlockState(below);
-                if (state.isAir()) {
-                    continue;   // 허공(절벽 밖)은 균열 없음
-                }
-                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, state),
-                        px, player.getY() + 0.1, pz, 4, 0.15, 0.08, 0.15, 0.1);
-            }
-        }
+        com.example.examplemod.network.ModMessages.sendToTracking(
+                new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.HAMMER_CRACK,
+                        player.getId(), player.getX(), player.getY(), player.getZ(), baseYaw, RANGE, 0, 0,
+                        level.getRandom().nextInt()), player);
 
         // 판정: 전방 부채꼴 안의 모든 생명체 — 데미지 먼저, 스턴은 그다음 (순서 중요:
         // 스턴을 먼저 걸면 균열 데미지 자체가 "공격당함"으로 집계돼 즉시 깨어남)

@@ -83,7 +83,23 @@ public class ClientModEvents {
             guiGraphics.setColor(1f, 1f, 1f, 1f);
             com.mojang.blaze3d.systems.RenderSystem.disableBlend();
         });
+
+        // 도적 궁 투명 비네트: 숨어 있는 동안 보라·검정 화면 테두리, 끝나기 3초 전부터 깜빡임
+        event.registerBelowAll("dojuk_stealth_vignette", (gui, guiGraphics, partialTick, width, height) -> {
+            float alpha = DojukStealthFx.vignetteAlpha(partialTick);
+            if (alpha <= 0f) {
+                return;
+            }
+            com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+            guiGraphics.setColor(1f, 1f, 1f, alpha);
+            guiGraphics.blit(DOJUK_VIGNETTE, 0, 0, width, height, 0f, 0f, 256, 256, 256, 256);
+            guiGraphics.setColor(1f, 1f, 1f, 1f);
+            com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+        });
     }
+
+    private static final ResourceLocation DOJUK_VIGNETTE =
+            new ResourceLocation(ExampleMod.MODID, "textures/gui/dojuk_vignette.png");
 
     @SubscribeEvent
     public static void registerParticles(RegisterParticleProvidersEvent event) {

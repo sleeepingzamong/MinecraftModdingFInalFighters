@@ -8,6 +8,7 @@ public class SkillManager {
     // 동시 시전 방지: 마지막 스킬 시전 시각 (이 안에 들어온 두 번째 스킬은 무시)
     private static final java.util.Map<java.util.UUID, Long> LAST_CAST_TICK = new java.util.HashMap<>();
     private static final int SIMULCAST_WINDOW = 3;   // 3틱(0.15초)
+    private static final float ULT_ALERT_VOLUME = 4.0F;   // 궁극기 알림음 들리는 거리 = 16 × 이 값 (64칸)
 
     private static final CharacterSkills MONKEY_SKILLS = new MonkeySkills();
     private static final CharacterSkills CYBORG_SKILLS = new CyborgSkills();
@@ -21,7 +22,7 @@ public class SkillManager {
 
     public static void useSkill(ServerPlayer player, SkillType skillType, int chargeTick) {
         if (GuardManager.isGuarding(player)) {
-            player.sendSystemMessage(Component.literal("방어 중에는 행동할 수 없습니다."));
+            Notice.fail(player, "방어 중에는 행동할 수 없습니다.");
             return;
         }
 
@@ -30,7 +31,7 @@ public class SkillManager {
         }
 
         if (StunManager.isStunned(player)) {
-            player.sendSystemMessage(Component.literal("스턴 상태입니다!"));
+            Notice.fail(player, "스턴 상태입니다!");
             return;
         }
 
@@ -43,7 +44,7 @@ public class SkillManager {
 
         // 캐릭터 미선택 — 자원 소모 전에 차단
         if (skills == null) {
-            player.sendSystemMessage(Component.literal("능력 없음"));
+            Notice.fail(player, "능력 없음");
             return;
         }
 
@@ -56,7 +57,7 @@ public class SkillManager {
 
         // 회전 베기 중에는 다른 스킬 사용 불가
         if (HammerSpinEvents.isSpinning(player)) {
-            player.sendSystemMessage(Component.literal("회전 중에는 사용할 수 없습니다."));
+            Notice.fail(player, "회전 중에는 사용할 수 없습니다.");
             return;
         }
 
@@ -64,7 +65,7 @@ public class SkillManager {
         if (characterType == CharacterType.HAMMER
                 && (skillType == SkillType.SKILL_1 || skillType == SkillType.SKILL_2)
                 && !(player.getMainHandItem().getItem() instanceof com.example.examplemod.item.HammerItem)) {
-            player.sendSystemMessage(Component.literal("망치를 들어야 합니다."));
+            Notice.fail(player, "망치를 들어야 합니다.");
             return;
         }
 
@@ -86,39 +87,31 @@ public class SkillManager {
             return;
         }
 
-        // 사이보그 Z: 복사한 스킬이 없으면 자원 소모 전에 차단 (스태미나·쿨타임 안 씀)
-        if (characterType == CharacterType.CYBORG && skillType == SkillType.SKILL_1
-                && !CyborgSkills.hasCopiedSkill(player)) {
-            player.sendSystemMessage(Component.literal("복사한 스킬이 없습니다."));
-            return;
-        }
-
         // 도박사 Z: 코인 3개가 가득이면 자원 소모 전에 차단
         if (characterType == CharacterType.GAMBLER && skillType == SkillType.SKILL_1
                 && !GamblerSkills.hasEmptyCoinSlot(player)) {
-            player.sendSystemMessage(Component.literal("코인이 가득 찼습니다."));
+            Notice.fail(player, "코인이 가득 찼습니다.");
             return;
         }
 
         // 도적 Z: 시선에 대상이 없으면 자원 소모 전에 차단 (스태미나·쿨타임 안 씀)
         if (characterType == CharacterType.DOJUK && skillType == SkillType.SKILL_1
                 && !DojukSkills.hasTeleportTarget(player)) {
-            player.sendSystemMessage(Component.literal("대상이 없습니다."));
+            Notice.fail(player, "대상이 없습니다.");
             return;
         }
 
         // 사이보그 X: 분신 2개 제한 (자원 소모 전에 차단)
         if (characterType == CharacterType.CYBORG && skillType == SkillType.SKILL_2
                 && !CyborgSkills.canSummonClone(player)) {
-            player.sendSystemMessage(Component.literal("분신은 2개까지만 소환할 수 있습니다."));
+            Notice.fail(player, "분신은 2개까지만 소환할 수 있습니다.");
             return;
         }
 
         // 광전사 X: 분노가 부족하면 자원 소모 전에 차단 (스태미나·쿨타임 안 씀)
         if (characterType == CharacterType.BERSERKER && skillType == SkillType.SKILL_2
                 && !BerserkerEvents.hasFrenzyRage(player)) {
-            player.sendSystemMessage(Component.literal(
-                    "분노가 부족합니다! (" + BerserkerEvents.FRENZY_RAGE_COST + " 필요)"));
+            Notice.fail(player, "분노가 부족합니다! (" + BerserkerEvents.FRENZY_RAGE_COST + " 필요)");
             return;
         }
 
@@ -132,14 +125,14 @@ public class SkillManager {
         // 갬블러 궁: 대상 없음·룰렛 진행 중이면 게이지 소모 전에 차단
         if (characterType == CharacterType.GAMBLER && skillType == SkillType.ULTIMATE
                 && !GamblerSkills.canStartRoulette(player)) {
-            player.sendSystemMessage(Component.literal("대상이 없습니다."));
+            Notice.fail(player, "대상이 없습니다.");
             return;
         }
 
         // 해커 궁: 시선에 플레이어가 없으면 게이지 소모 전에 차단
         if (characterType == CharacterType.HACKER && skillType == SkillType.ULTIMATE
                 && !HackerEvents.hasHackTarget(player)) {
-            player.sendSystemMessage(Component.literal("대상(플레이어)이 없습니다."));
+            Notice.fail(player, "대상(플레이어)이 없습니다.");
             return;
         }
 
@@ -187,6 +180,16 @@ public class SkillManager {
             }
         }
 
+        // 궁극기 알림음: 시전자 위치에서 64칸까지 (음량 4 = 들리는 거리 16×4) — 어느 방향에서 누가 궁을 썼는지 소리로 앎
+        if (skillType == SkillType.ULTIMATE) {
+            var alert = com.example.examplemod.registry.ModSounds.ULT_ALERTS.get(
+                    characterType.name().toLowerCase(java.util.Locale.ROOT));
+            if (alert != null) {
+                player.level().playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                        alert.get(), net.minecraft.sounds.SoundSource.PLAYERS, ULT_ALERT_VOLUME, 1.0F);
+            }
+        }
+
         // 시전 성공 → 쿨타임 시작 (+ HUD 카운트다운용으로 클라에 알림)
         int cooldown = CharacterStats.getSkillCooldown(characterType, skillType);
         if (cooldown > 0) {
@@ -211,8 +214,9 @@ public class SkillManager {
     }
 
     public static void useDash(ServerPlayer player, double dirX, double dirZ) {
+    // 대쉬는 실패해도 알림 없음 — 대쉬 키(Ctrl)가 달리기 키와 같아서 알림을 띄우면 달릴 때마다 뜸
+    // (스태미나 부족은 클라가 스태미나 바를 흔들어 보여 줌)
     if (GuardManager.isGuarding(player)) {
-        player.sendSystemMessage(Component.literal("방어 중에는 행동할 수 없습니다."));
         return;
     }
 
@@ -241,7 +245,7 @@ public class SkillManager {
         return;   // 아직 쿨타임 → 조용히 무시
     }
 
-    if (!StaminaManager.consumeStamina(player, 1)) {
+    if (!StaminaManager.consumeStamina(player, 1, false)) {
         return;
     }
     CommonCombatActions.dash(player, dirX, dirZ);
@@ -251,31 +255,6 @@ public class SkillManager {
     player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA)
             .ifPresent(data -> data.setDashReadyTick(readyAt));
 }
-
-    // 복사한 스킬을 +10% 데미지로 시전 (사이보그 Z 스킬이 호출)
-    public static void castCopiedSkill(ServerPlayer player, CharacterType source, SkillType slot, int chargeTick) {
-        CharacterSkills skills = getSkills(source);
-        if (skills == null) {
-            return;
-        }
-        // 시전 출처 = 복사한 스킬로 지정, 데미지 버프 ON
-        player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA).ifPresent(data -> {
-            data.setCastCharacter(source);
-            data.setCastSlot(slot);
-            data.setCopyBuffActive(true);
-        });
-
-        switch (slot) {
-            case SKILL_1 -> skills.useSkill1(player, chargeTick);
-            case SKILL_2 -> skills.useSkill2(player, chargeTick);
-            default -> {
-            }   // 궁극기·대쉬는 복사 대상 아님
-        }
-
-        // 버프 OFF — 이후 일반 공격엔 영향 없도록
-        player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA).ifPresent(data ->
-                data.setCopyBuffActive(false));
-    }
 
     private static CharacterSkills getSkills(CharacterType characterType) {
         return switch (characterType) {

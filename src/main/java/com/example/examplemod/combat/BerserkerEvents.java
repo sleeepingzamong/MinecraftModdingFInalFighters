@@ -267,6 +267,11 @@ public class BerserkerEvents {
         return RAGE_STACKS.getOrDefault(player.getUUID(), 0) >= FRENZY_RAGE_COST;
     }
 
+    // 현재 분노 스택 (StatusSync가 머리 위 표시용으로 읽음)
+    public static int getRage(ServerPlayer player) {
+        return RAGE_STACKS.getOrDefault(player.getUUID(), 0);
+    }
+
     // 분노 획득: 전투 시각 갱신 + 최대치 제한
     private static void addRage(ServerPlayer player, int amount) {
         LAST_COMBAT.put(player.getUUID(), player.level().getGameTime());
@@ -282,6 +287,7 @@ public class BerserkerEvents {
         }
         RAGE_STACKS.put(player.getUUID(), stacks);
         ModMessages.sendToPlayer(new com.example.examplemod.network.RageS2CPacket(stacks), player);
+        StatusSync.markDirty(player);   // 머리 위 분노 표시 (상대 화면)
     }
 
     // 로그아웃·리스폰 시 상태 정리
@@ -293,6 +299,7 @@ public class BerserkerEvents {
         LAST_COMBAT.remove(player.getUUID());
         if (RAGE_STACKS.remove(player.getUUID()) != null) {
             ModMessages.sendToPlayer(new com.example.examplemod.network.RageS2CPacket(0), player);
+            StatusSync.markDirty(player);
         }
         player.removeEffect(com.example.examplemod.registry.ModEffects.RAMPAGE.get());
         endFrenzy(player);

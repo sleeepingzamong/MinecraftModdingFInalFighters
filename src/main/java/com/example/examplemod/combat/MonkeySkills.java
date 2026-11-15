@@ -33,22 +33,23 @@ public class MonkeySkills implements CharacterSkills {
             return;
         }
 
-        // 날아가는 여의봉은 순수 연출 (데미지 0) — 실제 타격은 아래 sweepAttack 하나만
-        // (투사체가 기본 6뎀을 갖고 있어 비차징 시 둘 다 맞아 2번 들어가던 버그 수정)
-        CommonCombatActions.fireProjectile(player, 4, null, 0.0F);
+        // 연출: 여의봉이 판정 길이만큼 쭉 늘어났다 줄어듦 + 끝에서 금빛 충격파 (클라 ClientSkillFx).
+        // 예전의 날아가는 여의봉(0.15초)·치명타 파티클은 이걸로 대체. 실제 타격은 아래 sweepAttack 하나
+        MonkeyChargeSync.stop(player);
+        staffFx(player, direction, 4, 1);
 
         double chargeRate = getChargeRate(chargeTick);
         double damage = 4.0D + chargeRate * 2.0D;
         double knockbackPower = 1.2D + chargeRate * 1.2D;
 
         sweepAttack(player, level, direction, 4, 1.0D, 2.5D, 2.5D,
-                center -> level.sendParticles(ParticleTypes.CRIT,
-                        center.x, center.y, center.z,
-                        8 + (int) (chargeRate * 10), 0.3, 0.3, 0.3, 0.05),
+                center -> {
+                },
                 target -> {
                     target.hurt(player.damageSources().playerAttack(player), (float) damage);
                     Vec3 knockback = target.position().subtract(player.position()).normalize();
                     target.push(knockback.x * knockbackPower, 0.25 + chargeRate * 0.2, knockback.z * knockbackPower);
+                    staffHit(level, target);
                 });
 
         // player.sendSystemMessage(Component.literal("원숭이 스킬 1 - 밀치기! 차징: " + chargeTick + "틱"));
@@ -65,21 +66,22 @@ public class MonkeySkills implements CharacterSkills {
             return;
         }
 
-        // 날아가는 여의봉은 순수 연출 (데미지 0) — 실제 타격은 아래 sweepAttack 하나만
-        CommonCombatActions.fireProjectile(player, 8, null, 0.0F);
+        // 연출: 여의봉이 쭉 늘어났다 줄어들며 둘레의 흰 바람이 손 쪽으로 빨려 듦 (클라 ClientSkillFx)
+        MonkeyChargeSync.stop(player);
+        staffFx(player, direction, 8, 2);
 
         double chargeRate = getChargeRate(chargeTick);
         double pullPower = 2.0D + chargeRate * 1.3D;
         double damage = 2.0D + chargeRate * 3.0D;
 
         sweepAttack(player, level, direction, 8, 1.0D, 2.5D, 2.5D,
-                center -> level.sendParticles(ParticleTypes.SWEEP_ATTACK,
-                        center.x, center.y, center.z,
-                        2 + (int) (chargeRate * 4), 0.2, 0.2, 0.2, 0.01),
+                center -> {
+                },
                 target -> {
                     Vec3 pullDirection = player.position().subtract(target.position()).normalize();
                     target.push(pullDirection.x * pullPower, 0.2, pullDirection.z * pullPower);
                     target.hurt(player.damageSources().playerAttack(player), (float) damage);
+                    staffHit(level, target);
                 });
 
         // player.sendSystemMessage(Component.literal("원숭이 스킬 2 - 끌어오기! 차징: " + chargeTick + "틱"));
@@ -102,6 +104,11 @@ public class MonkeySkills implements CharacterSkills {
 
         float damage = 18.0F;   // 고정 (차징 제거)
 
+        // 준비 2초 동안 머리 뒤에 광배(동그란 문양) + 큰 종 (모두에게 — 클라 ClientSkillFx)
+        com.example.examplemod.network.ModMessages.sendToTrackingAndSelf(
+                com.example.examplemod.network.FxS2CPacket.onEntity(
+                        com.example.examplemod.network.FxS2CPacket.MONKEY_HALO, player.getId(), 40, 0), player);
+
         // 2초(40틱) 뒤 발사 예약
         player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA).ifPresent(data -> {
             data.setBuddaWindupTicks(40);
@@ -110,6 +117,23 @@ public class MonkeySkills implements CharacterSkills {
     }
 
     // ===== 공통 헬퍼 =====
+
+    // 늘어나는 여의봉 연출 (skill 1 = Z, 2 = X) — 판정(1칸마다 2.5칸 상자, range칸)의 끝까지 닿게 길이를 조금 더 줌
+    private static void staffFx(ServerPlayer player, Vec3 direction, int range, int skill) {
+        double length = range + 0.6;
+        com.example.examplemod.network.ModMessages.sendToTrackingAndSelf(
+                new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.STAFF_EXTEND,
+                        player.getId(), 0, 0, 0, direction.x * length, direction.y * length, direction.z * length, 0, skill),
+                player);
+    }
+
+    // 맞은 자리 "봉!" + 금빛 불티 몇 개
+    private static void staffHit(ServerLevel level, LivingEntity target) {
+        level.playSound(null, target.getX(), target.getY() + 1.0, target.getZ(), ModSounds.MONKEY_STAFF_HIT.get(),
+                SoundSource.PLAYERS, 1.0F, 0.95F + level.getRandom().nextFloat() * 0.1F);
+        level.sendParticles(ParticleTypes.CRIT, target.getX(), target.getY() + target.getBbHeight() * 0.6, target.getZ(),
+                6, 0.2, 0.2, 0.2, 0.15);
+    }
 
     // 바라보는 방향 (위아래 포함한 3D 방향 그대로)
     private Vec3 lookDirection(ServerPlayer player) {

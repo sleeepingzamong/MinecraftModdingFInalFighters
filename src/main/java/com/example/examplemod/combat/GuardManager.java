@@ -1,5 +1,7 @@
 package com.example.examplemod.combat;
 
+import com.example.examplemod.network.GuardStateS2CPacket;
+import com.example.examplemod.network.ModMessages;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -16,12 +18,16 @@ public class GuardManager {
             UUID.fromString("7c8f2d3a-5b6e-4b8d-9c1a-333333333333");
 
     public static void setGuarding(ServerPlayer player, boolean guarding) {
+        boolean changed;
         if (guarding) {
-            GUARDING_PLAYERS.add(player.getUUID());
+            changed = GUARDING_PLAYERS.add(player.getUUID());
             applySlow(player);
         } else {
-            GUARDING_PLAYERS.remove(player.getUUID());
+            changed = GUARDING_PLAYERS.remove(player.getUUID());
             removeSlow(player);
+        }
+        if (changed) {
+            broadcast(player, guarding ? GuardStateS2CPacket.ON : GuardStateS2CPacket.OFF);
         }
     }
 
@@ -30,8 +36,16 @@ public class GuardManager {
     }
 
     public static void clear(ServerPlayer player) {
-    GUARDING_PLAYERS.remove(player.getUUID());
-}
+        removeSlow(player);   // 가드 감속도 같이 정리 (없으면 아무 일 없음)
+        if (GUARDING_PLAYERS.remove(player.getUUID())) {
+            broadcast(player, GuardStateS2CPacket.OFF);
+        }
+    }
+
+    // 주변(그 플레이어를 보는 클라) + 본인에게 가드 상태 알림 — 몸 앞 방패 문양·막는 자세 표시용
+    static void broadcast(ServerPlayer player, byte state) {
+        ModMessages.sendToTrackingAndSelf(new GuardStateS2CPacket(player.getId(), state), player);
+    }
 
 
     private static void applySlow(ServerPlayer player) {

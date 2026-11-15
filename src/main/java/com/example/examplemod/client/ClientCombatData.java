@@ -55,10 +55,17 @@ public class ClientCombatData {
     // ----- 레이저 반동용 카운트다운 (LaserStateS2CPacket가 시작, LaserRecoilEvents가 매 틱 감소) -----
     private static int laserChargeLeft = 0;
     private static int laserBeamLeft = 0;
+    // 사이보그 궁 동안 3인칭(뒤)으로 강제 전환 → 충전·발사가 끝나면 원래 시점으로 (해머 회전과 같은 방식)
+    private static net.minecraft.client.CameraType laserPrevCamera = null;
 
     public static void startLaserState(int chargeTicks, int beamTicks) {
         laserChargeLeft = chargeTicks;
         laserBeamLeft = beamTicks;
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (laserPrevCamera == null) {
+            laserPrevCamera = mc.options.getCameraType();
+        }
+        mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
     }
 
     public static void tickLaserState() {
@@ -66,6 +73,14 @@ public class ClientCombatData {
             laserChargeLeft--;
         } else if (laserBeamLeft > 0) {
             laserBeamLeft--;
+        }
+        if (laserPrevCamera != null && laserChargeLeft <= 0 && laserBeamLeft <= 0) {
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            // 궁 도중에 직접 시점을 바꿨으면 그 선택을 존중 (우리가 바꾼 3인칭 그대로일 때만 복원)
+            if (mc.options.getCameraType() == net.minecraft.client.CameraType.THIRD_PERSON_BACK) {
+                mc.options.setCameraType(laserPrevCamera);
+            }
+            laserPrevCamera = null;
         }
     }
 

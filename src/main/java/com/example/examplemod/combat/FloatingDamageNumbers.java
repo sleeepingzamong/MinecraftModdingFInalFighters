@@ -57,6 +57,6 @@ public class FloatingDamageNumbers {
         double y = entity.getY() + entity.getBbHeight() * (0.25 + entity.getRandom().nextDouble() * 0.85)
                 + FFConfig.POPUP_HEIGHT.get();
         double z = entity.getZ() + Math.sin(angle) * radius;
-        ModMessages.sendToTracking(new DamagePopupS2CPacket(x, y, z, amount, kind), entity);
+        ModMessages.sendToTracking(new DamagePopupS2CPacket(x, y, z, amount, kind, entity.getId()), entity);
     }
 }

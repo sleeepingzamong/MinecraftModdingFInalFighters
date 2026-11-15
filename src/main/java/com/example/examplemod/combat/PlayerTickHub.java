@@ -37,6 +37,8 @@ public class PlayerTickHub {
         SwordsmanEvents.tick(player, level);      // 검사 연격 추가타 + 궁 강화 만료
         HackerEvents.tick(player, level);         // 해커 위치 기록·글리치 잔상·해킹 만료
         BerserkerEvents.tick(player, level);      // 광전사 돌진·격노/광폭화 만료
+        CyborgBoosterEvents.tick(player, level);  // 사이보그 Z 부스터 돌진
+        MonkeyChargeSync.tick(player);            // 손오공 차징 중 스턴·사망이면 상대 화면 차징 표시 끄기
         PhoenixEvents.tick(player, level);        // 불사조 X 착지 감지·부활 대기 표시
 
         player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA).ifPresent(data -> {

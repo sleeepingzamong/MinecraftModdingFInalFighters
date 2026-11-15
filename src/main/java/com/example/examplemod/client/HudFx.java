@@ -29,6 +29,7 @@ public class HudFx {
     static int staminaShakeTicks = 0;   // 스태미나 부족 흔들림
     static int ultShakeTicks = 0;       // 궁 게이지 부족 흔들림
     static int ultFlashTicks = 0;       // 궁 100% 도달 플래시
+    static final int[] skillDenyTicks = new int[3];   // 스킬 칸(Z·X·C) "아직 못 씀" 빨간 흔들림
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
@@ -40,6 +41,9 @@ public class HudFx {
         if (staminaShakeTicks > 0) staminaShakeTicks--;
         if (ultShakeTicks > 0) ultShakeTicks--;
         if (ultFlashTicks > 0) ultFlashTicks--;
+        for (int i = 0; i < skillDenyTicks.length; i++) {
+            if (skillDenyTicks[i] > 0) skillDenyTicks[i]--;
+        }
 
         int st = ClientCombatData.getStamina();
         if (prevStamina >= 0 && st != prevStamina) {
@@ -72,6 +76,13 @@ public class HudFx {
     // 게이지가 안 찼는데 궁을 누름 → 궁 바 빨간 흔들림
     public static void triggerUltNotReady() {
         ultShakeTicks = SHAKE_MAX;
+    }
+
+    // 쿨타임 중이거나 게이지가 안 찼는데 스킬 키를 누름 → 그 스킬 칸 빨갛게 흔들림 (0 = Z, 1 = X, 2 = 궁)
+    public static void triggerSkillDenied(int slot) {
+        if (slot >= 0 && slot < skillDenyTicks.length) {
+            skillDenyTicks[slot] = SHAKE_MAX;
+        }
     }
 
     // 흔들림 X 오프셋 (프레임용)

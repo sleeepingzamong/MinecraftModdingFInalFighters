@@ -32,6 +32,8 @@ public class StatusCleanser {
         SwordsmanEvents.clear(player);             // 검사 패링 표식·강화·연격 예약
         HackerEvents.clear(player);                // 해커 키반전·버그무시·글리치 폭탄
         BerserkerEvents.clear(player);             // 광전사 격노·광폭화·분노 스택
+        CyborgBoosterEvents.clear(player);         // 사이보그 부스터 돌진 중이면 끊기
+        MonkeyChargeSync.stop(player);             // 손오공 차징 표시 (상대 화면)
         PhoenixEvents.clear(player);               // 불사조 궁 장판·화상·X 착지 추적
         GamblerEvents.onCasterGone(player);        // 룰렛 연출·돔·무적
         DojukMarkEvents.clearMark(player);         // 도적 표창 표식

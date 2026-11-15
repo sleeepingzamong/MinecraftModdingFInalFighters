@@ -19,6 +19,11 @@ public class ClientMarkGlow {
 
     private static final Map<Integer, Integer> GLOW_TICKS = new HashMap<>();
 
+    // 표식이 하나라도 살아 있는지 (= 도적 X 재입력 대기 중 — HUD 스킬 칸 "켜짐" 표시용)
+    public static boolean any() {
+        return !GLOW_TICKS.isEmpty();
+    }
+
     public static void set(int entityId, int ticks) {
         if (ticks <= 0) {
             GLOW_TICKS.remove(entityId);

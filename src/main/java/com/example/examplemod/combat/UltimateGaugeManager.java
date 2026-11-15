@@ -35,7 +35,7 @@ public class UltimateGaugeManager {
         int currentGauge = getGauge(player);
 
         if (currentGauge < amount) {
-            player.sendSystemMessage(Component.literal("필살기 게이지가 부족합니다."));
+            Notice.fail(player, "궁극기 게이지가 부족합니다.");
             return false;
         }
 

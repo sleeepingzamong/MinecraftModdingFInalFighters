@@ -24,7 +24,8 @@ import java.util.Locale;
  * - 회전 중에는 부채꼴 판·선택 하이라이트·캐릭터가 전부 한 덩어리로 같이 돎.
  *   판이 SLOTS조각 대칭이라 SLOT_ANGLE마다 원위치와 같아짐 → 멈추면 원본 텍스처를 그대로 그려 항상 선명.
  * - 캐릭터 추가 시: CharacterType에 항목 추가 + GenWheel9(스크래치 생성기)의 N을 맞춰 휠 텍스처 재생성.
- * - 조작: ←/→(A/D) 회전, Enter/가운데 원 클릭 = 확정, 부채꼴 클릭 = 그 캐릭터를 12시로 회전
+ * - 조작: ←/→(A/D) 회전, Enter/가운데 원 클릭 = 확정, 부채꼴 클릭 = 그 캐릭터를 12시로 회전,
+ *   ESC = 무작위 캐릭터로 확정하고 닫기 (그냥 나가서 캐릭터 없이 남는 것 방지)
  * - 초상화(portrait_이름.png)가 폴더에 있으면 자동 표시, 없으면 이름 글자만
  */
 public class CharacterSelectScreen extends Screen {
@@ -79,6 +80,7 @@ public class CharacterSelectScreen extends Screen {
     // 제한시간: 20초 안에 안 고르면 무작위 캐릭터 자동 확정
     private static final int AUTO_PICK_TICKS = 20 * 20;
     private int autoPickLeft = AUTO_PICK_TICKS;
+    private boolean confirmed = false;   // 선택 패킷을 이미 보냈는지 (닫힐 때 무작위 확정 중복 방지)
 
     // 화면 → 논리 좌표 변환용 (updateLayout에서 갱신)
     private float uiScale = 1f;
@@ -269,8 +271,14 @@ public class CharacterSelectScreen extends Screen {
     }
 
     private void confirm() {
+        confirmed = true;
         ModMessages.sendToServer(new SelectCharacterC2SPacket(chars[selectedIndex]));
         this.onClose();
+    }
+
+    private void confirmRandom() {
+        selectedIndex = (int) (Math.random() * chars.length);
+        confirm();
     }
 
     // 매 틱: 제한시간 카운트다운 — 다 되면 무작위 캐릭터로 자동 확정
@@ -278,9 +286,18 @@ public class CharacterSelectScreen extends Screen {
     public void tick() {
         super.tick();
         if (--autoPickLeft <= 0) {
-            selectedIndex = (int) (Math.random() * chars.length);
-            confirm();
+            confirmRandom();
         }
+    }
+
+    // ESC(창을 닫는 유일한 키)로 닫으면 제한시간이 끝났을 때처럼 무작위 캐릭터로 확정
+    @Override
+    public void onClose() {
+        if (!confirmed) {
+            confirmRandom();   // 안에서 confirmed = true 후 다시 onClose() → 아래 super로 닫힘
+            return;
+        }
+        super.onClose();
     }
 
     @Override

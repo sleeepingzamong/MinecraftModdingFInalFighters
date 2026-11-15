@@ -196,6 +196,51 @@ public class ModMessages {
                 PhoenixZoneS2CPacket::new,
                 PhoenixZoneS2CPacket::handle
         );
+
+        INSTANCE.registerMessage(
+                packetId++,
+                GuardStateS2CPacket.class,
+                GuardStateS2CPacket::encode,
+                GuardStateS2CPacket::new,
+                GuardStateS2CPacket::handle
+        );
+
+        INSTANCE.registerMessage(
+                packetId++,
+                FxS2CPacket.class,
+                FxS2CPacket::encode,
+                FxS2CPacket::new,
+                FxS2CPacket::handle
+        );
+
+        INSTANCE.registerMessage(
+                packetId++,
+                EntityStatusS2CPacket.class,
+                EntityStatusS2CPacket::encode,
+                EntityStatusS2CPacket::new,
+                EntityStatusS2CPacket::handle
+        );
+
+        INSTANCE.registerMessage(
+                packetId++,
+                ChargeC2SPacket.class,
+                ChargeC2SPacket::encode,
+                ChargeC2SPacket::new,
+                ChargeC2SPacket::handle
+        );
+
+        INSTANCE.registerMessage(
+                packetId++,
+                NoticeS2CPacket.class,
+                NoticeS2CPacket::encode,
+                NoticeS2CPacket::new,
+                NoticeS2CPacket::handle
+        );
+    }
+
+    // 이 엔티티를 보고 있는 다른 클라이언트에게만 (본인 제외 — 본인 화면은 이미 직접 그리고 있을 때)
+    public static void sendToTrackingOnly(Object message, net.minecraft.world.entity.Entity entity) {
+        INSTANCE.send(PacketDistributor.TRACKING_ENTITY.with(() -> entity), message);
     }
 
     public static void sendToServer(Object message) {

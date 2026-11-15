@@ -21,13 +21,15 @@ public class DamagePopupS2CPacket {
     private final double z;
     private final float amount;
     private final byte kind;
+    private final int entityId;   // 맞은(회복한) 엔티티 — 클라가 "내 몸에 뜬 숫자"를 1인칭에서 숨기는 데 씀
 
-    public DamagePopupS2CPacket(double x, double y, double z, float amount, byte kind) {
+    public DamagePopupS2CPacket(double x, double y, double z, float amount, byte kind, int entityId) {
         this.x = x;
         this.y = y;
         this.z = z;
         this.amount = amount;
         this.kind = kind;
+        this.entityId = entityId;
     }
 
     public DamagePopupS2CPacket(FriendlyByteBuf buf) {
@@ -36,6 +38,7 @@ public class DamagePopupS2CPacket {
         this.z = buf.readDouble();
         this.amount = buf.readFloat();
         this.kind = buf.readByte();
+        this.entityId = buf.readInt();
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -44,13 +47,14 @@ public class DamagePopupS2CPacket {
         buf.writeDouble(z);
         buf.writeFloat(amount);
         buf.writeByte(kind);
+        buf.writeInt(entityId);
     }
 
     public void handle(Supplier<NetworkEvent.Context> supplier) {
         NetworkEvent.Context context = supplier.get();
         context.enqueueWork(() ->
                 DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
-                        com.example.examplemod.client.ClientDamagePopups.add(x, y, z, amount, kind)
+                        com.example.examplemod.client.ClientDamagePopups.add(x, y, z, amount, kind, entityId)
                 )
         );
         context.setPacketHandled(true);

@@ -1,0 +1,26 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"guard": {
+			"loop": true,
+			"bones": {
+				"right_arm": {
+					"rotation": {
+						"vector": [-90, -80, -10]
+					},
+					"position": {
+						"vector": [0, 0, -4]
+					}
+				},
+				"left_arm": {
+					"rotation": {
+						"vector": [-80, 55, 0]
+					},
+					"position": {
+						"vector": [0, 0, -3]
+					}
+				}
+			}
+		}
+	}
+}

@@ -33,6 +33,18 @@ public class GuardEvents {
         }
         com.example.examplemod.network.ModMessages.sendToPlayer(
                 new com.example.examplemod.network.GuardBlockS2CPacket(), player);
+        // 주변 사람들 화면에서도 그 플레이어 앞의 방패 문양이 번쩍
+        GuardManager.broadcast(player, com.example.examplemod.network.GuardStateS2CPacket.BLOCKED);
+    }
+
+    // 가드 중인 플레이어가 새로 시야(추적 범위)에 들어오면 그 사람에게도 가드 상태를 알려 줌
+    @SubscribeEvent
+    public static void onStartTracking(net.minecraftforge.event.entity.player.PlayerEvent.StartTracking event) {
+        if (event.getTarget() instanceof ServerPlayer target && GuardManager.isGuarding(target)
+                && event.getEntity() instanceof ServerPlayer tracker) {
+            com.example.examplemod.network.ModMessages.sendToPlayer(new com.example.examplemod.network.GuardStateS2CPacket(
+                    target.getId(), com.example.examplemod.network.GuardStateS2CPacket.ON), tracker);
+        }
     }
 
         // 가드 중에는 일반 공격(데미지)도 안 나가게

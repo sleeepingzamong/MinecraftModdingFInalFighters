@@ -69,6 +69,15 @@ public class DojukSkills implements CharacterSkills {
         Vec3 forward = new Vec3(-Math.sin(yawRad), 0, Math.cos(yawRad));   // 대상 정면(수평)
         Vec3 tp = target.position().subtract(forward.scale(1.0));          // 정면 반대 = 등 뒤
 
+        // 출발 자리에 가로선 연출 (도착 방향으로 쭉 뻗었다 빨려 들며 사라짐) — 출발 자리를 보던 사람 모두에게
+        Vec3 from = player.position();
+        Vec3 flat = new Vec3(tp.x - from.x, 0, tp.z - from.z);
+        Vec3 dir = flat.lengthSqr() < 1.0E-4 ? player.getLookAngle().multiply(1, 0, 1) : flat;
+        dir = dir.lengthSqr() < 1.0E-4 ? new Vec3(1, 0, 0) : dir.normalize();
+        com.example.examplemod.network.ModMessages.sendToTrackingAndSelf(
+                new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.DOJUK_TP_LINES,
+                        player.getId(), from.x, from.y, from.z, dir.x, 0, dir.z, 0, level.getRandom().nextInt()), player);
+
         // 3) 순간이동 + 대상과 같은 방향 보기(= 대상 등을 바라봄)
         player.teleportTo(level, tp.x, tp.y, tp.z, target.getYRot(), 0.0F);
     }
@@ -136,5 +145,11 @@ public class DojukSkills implements CharacterSkills {
                 DojukMarkEvents.INVIS_TICKS, 0, false, false, true));
         player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA).ifPresent(data ->
                 data.setDojukInvisTicks(DojukMarkEvents.INVIS_TICKS));
+
+        // 연막탄: 발밑에서 검은 연기 + 보라 불티가 펑 터짐 (사라지는 몸은 클라 DojukStealthFx가 0.5초 페이드).
+        // 소리는 궁 슬롯 dojuk_ult(펑-쉬익)를 SkillManager가 재생
+        if (player.level() instanceof ServerLevel level) {
+            DojukMarkEvents.smokeBurst(level, player.getX(), player.getY(), player.getZ(), 1.0);
+        }
     }
 }

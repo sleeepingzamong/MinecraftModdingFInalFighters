@@ -50,5 +50,22 @@
   "phoenix_x": { "sounds": ["examplemod:skill/phoenix_x"] },
   "phoenix_ult": { "sounds": ["examplemod:skill/phoenix_ult"] },
   "phoenix_swing": { "sounds": ["examplemod:skill/phoenix_swing_1", "examplemod:skill/phoenix_swing_2"] },
-  "phoenix_zone": { "sounds": ["examplemod:skill/phoenix_zone"] }
+  "phoenix_zone": { "sounds": ["examplemod:skill/phoenix_zone"] },
+
+  "monkey_charge": { "sounds": ["examplemod:skill/monkey_charge"] },
+  "monkey_charge_full": { "sounds": ["examplemod:skill/monkey_charge_full"] },
+  "monkey_staff_hit": { "sounds": ["examplemod:skill/monkey_staff_hit"] },
+  "dojuk_ambush": { "sounds": ["examplemod:skill/dojuk_ambush"] },
+  "dojuk_reveal": { "sounds": ["examplemod:skill/dojuk_reveal"] },
+  "hacker_block": { "sounds": ["examplemod:skill/hacker_block"] },
+
+  "ult_alert_monkey": { "sounds": ["examplemod:skill/ult_alert_monkey"] },
+  "ult_alert_cyborg": { "sounds": ["examplemod:skill/ult_alert_cyborg"] },
+  "ult_alert_dojuk": { "sounds": ["examplemod:skill/ult_alert_dojuk"] },
+  "ult_alert_gambler": { "sounds": ["examplemod:skill/ult_alert_gambler"] },
+  "ult_alert_swordsman": { "sounds": ["examplemod:skill/ult_alert_swordsman"] },
+  "ult_alert_hacker": { "sounds": ["examplemod:skill/ult_alert_hacker"] },
+  "ult_alert_hammer": { "sounds": ["examplemod:skill/ult_alert_hammer"] },
+  "ult_alert_berserker": { "sounds": ["examplemod:skill/ult_alert_berserker"] },
+  "ult_alert_phoenix": { "sounds": ["examplemod:skill/ult_alert_phoenix"] }
 }

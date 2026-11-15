@@ -61,8 +61,8 @@ public class HammerSpinEvents {
         data.setHammerSpinning(false);
         data.setHammerSpinTimer(0);
         ModMessages.sendToTrackingAndSelf(new HammerSpinS2CPacket(player.getId(), false), player);
-        // 종료 시점부터 1초 쿨타임
-        data.setSkillReadyTick(SkillType.SKILL_2, player.level().getGameTime() + STOP_COOLDOWN_TICKS);
+        // 종료 시점부터 1초 쿨타임 (HUD 스킬 칸에도 카운트다운이 보이게 클라에 알림)
+        SkillManager.applyCooldown(player, SkillType.SKILL_2, STOP_COOLDOWN_TICKS);
     }
 
     // X 재입력 토글: 회전 중이었으면 종료하고 true (SkillManager가 자원 소모 전에 호출)

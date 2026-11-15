@@ -34,6 +34,27 @@ public class DojukMarkEvents {
     private static final int AFTERIMAGE_PERIOD = 60;      // 잔상 주기 3초
     private static final float INVIS_BONUS_DAMAGE = 5.0F; // 투명 중 공격 추가데미지 (하트 2.5개)
 
+    // 도적 연출 색: 그림자(검보라) 가루, 보라 불티, 복면 붉은 불티
+    private static final net.minecraft.core.particles.DustParticleOptions SHADOW_DUST =
+            new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.22F, 0.10F, 0.30F), 2.0F);
+    private static final net.minecraft.core.particles.DustParticleOptions VIOLET_DUST =
+            new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.62F, 0.32F, 0.95F), 0.9F);
+    private static final net.minecraft.core.particles.DustParticleOptions RED_DUST =
+            new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.85F, 0.10F, 0.10F), 0.8F);
+
+    // 연막: 검은 연기 + 그림자 가루 + 보라 불티 (size 1 = 궁 시전 연막탄, 0.5 = 모습 드러낼 때 작은 연기)
+    public static void smokeBurst(ServerLevel level, double x, double y, double z, double size) {
+        int s = (int) Math.round(10 * size);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.LARGE_SMOKE,
+                x, y + 0.9, z, 3 * s, 0.45 * size, 0.6 * size, 0.45 * size, 0.04);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.SQUID_INK,
+                x, y + 0.6, z, s + 2, 0.35 * size, 0.4 * size, 0.35 * size, 0.06);
+        level.sendParticles(SHADOW_DUST, x, y + 0.9, z, 3 * s, 0.5 * size, 0.7 * size, 0.5 * size, 0.0);
+        level.sendParticles(VIOLET_DUST, x, y + 0.9, z, 2 * s, 0.7 * size, 0.8 * size, 0.7 * size, 0.0);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.REVERSE_PORTAL,
+                x, y + 0.9, z, 2 * s, 0.3 * size, 0.5 * size, 0.3 * size, 0.08);
+    }
+
     // 표창 명중 시 호출: 표식 기록 + 대상 머리 위에 단검 모델 띄우기
     public static void applyMark(ServerPlayer shooter, LivingEntity target) {
         if (!(shooter.level() instanceof ServerLevel level)) {
@@ -112,16 +133,24 @@ public class DojukMarkEvents {
                 }
             }
 
-            // 2) 궁극기 투명화: 카운트다운 + 2초마다 잔상 파티클
+            // 2) 궁극기 투명화: 카운트다운 + 3초마다 잔상 + 시간 끝나면 모습 드러냄
             int invis = data.getDojukInvisTicks();
             if (invis > 0) {
                 int left = invis - 1;
                 data.setDojukInvisTicks(left);
                 if (left > 0 && left % AFTERIMAGE_PERIOD == 0) {
-                    // 잔상: 지나간 자리에 사람 크기 연기 실루엣 (모두에게 보임)
-                    level.sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD,
-                            player.getX(), player.getY() + 1.0, player.getZ(),
-                            30, 0.25, 0.7, 0.25, 0.01);
+                    // 잔상: 지금 자리에 사람 크기 검보라 연기 실루엣 (모두에게 보임 — 위치 단서)
+                    level.sendParticles(net.minecraft.core.particles.ParticleTypes.LARGE_SMOKE,
+                            player.getX(), player.getY() + 1.0, player.getZ(), 10, 0.2, 0.6, 0.2, 0.004);
+                    level.sendParticles(SHADOW_DUST,
+                            player.getX(), player.getY() + 1.0, player.getZ(), 26, 0.22, 0.65, 0.22, 0.0);
+                }
+                if (left == 0) {
+                    // 시간 끝 → 작은 연기와 "휙" 소리와 함께 나타남
+                    smokeBurst(level, player.getX(), player.getY(), player.getZ(), 0.5);
+                    level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                            com.example.examplemod.registry.ModSounds.DOJUK_REVEAL.get(),
+                            net.minecraft.sounds.SoundSource.PLAYERS, 1.0F, 1.0F);
                 }
             }
 
@@ -160,6 +189,9 @@ public class DojukMarkEvents {
                     player.setDeltaMovement(to.normalize().scale(DASH_SPEED));
                     player.hurtMarked = true;
                     data.setDojukDashTicks(dash - 1);
+                    if (dash % 2 == 0) {
+                        dashStep(level, player);   // "타다다닥" — 0.1초마다 발소리
+                    }
                     if (dash - 1 <= 0) {
                         data.setDojukMarkTargetId(-1);   // 시간 내 못 닿음 → 종료
                     }
@@ -209,7 +241,22 @@ public class DojukMarkEvents {
         }
     }
 
-    // 투명 상태에서 공격하면: +2 데미지를 얹고 투명화 해제
+    // 돌진 발소리: 발밑(없으면 돌) 블록의 발걸음 소리를 크고 빠르게 — 0.1초마다 울려 "타다다닥"
+    private static void dashStep(ServerLevel level, ServerPlayer player) {
+        net.minecraft.core.BlockPos below = player.blockPosition().below();
+        net.minecraft.world.level.block.state.BlockState state = level.getBlockState(below);
+        if (state.isAir()) {
+            below = below.below();
+            state = level.getBlockState(below);
+        }
+        net.minecraft.world.level.block.SoundType sound = state.isAir()
+                ? net.minecraft.world.level.block.SoundType.STONE
+                : state.getSoundType(level, below, player);
+        level.playSound(null, player.getX(), player.getY(), player.getZ(), sound.getStepSound(),
+                net.minecraft.sounds.SoundSource.PLAYERS, 0.75F, 1.25F + level.getRandom().nextFloat() * 0.3F);
+    }
+
+    // 투명 상태에서 공격하면: +5 데미지를 얹고 투명화 해제 — 그림자 일격 연출
     @SubscribeEvent
     public static void onLivingHurt(LivingHurtEvent event) {
         if (!(event.getSource().getEntity() instanceof ServerPlayer attacker)) {
@@ -220,7 +267,30 @@ public class DojukMarkEvents {
                 event.setAmount(event.getAmount() + INVIS_BONUS_DAMAGE);
                 data.setDojukInvisTicks(0);
                 attacker.removeEffect(MobEffects.INVISIBILITY);   // 공격 → 투명 풀림
+                ambushFx(attacker, event.getEntity());
             }
         });
+    }
+
+    // 기습 연출: 맞은 자리 X자 그림자 베기(클라) + 붉은 불티 + 도적 쪽 연기 + "스윽-샥" + 맞은 사람 화면 흔들림
+    private static void ambushFx(ServerPlayer attacker, LivingEntity victim) {
+        if (!(attacker.level() instanceof ServerLevel level)) {
+            return;
+        }
+        Vec3 chest = victim.position().add(0, victim.getBbHeight() * 0.6, 0);
+        Vec3 dir = chest.subtract(attacker.getEyePosition());
+        com.example.examplemod.network.ModMessages.sendToTracking(
+                new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.DOJUK_AMBUSH,
+                        victim.getId(), chest.x, chest.y, chest.z, dir.x, dir.y, dir.z, 0, 0), victim);
+        level.sendParticles(RED_DUST, chest.x, chest.y, chest.z, 22, 0.3, 0.3, 0.3, 0.0);
+        level.sendParticles(VIOLET_DUST, chest.x, chest.y, chest.z, 12, 0.35, 0.35, 0.35, 0.0);
+        smokeBurst(level, attacker.getX(), attacker.getY(), attacker.getZ(), 0.5);
+        level.playSound(null, chest.x, chest.y, chest.z, com.example.examplemod.registry.ModSounds.DOJUK_AMBUSH.get(),
+                net.minecraft.sounds.SoundSource.PLAYERS, 1.0F, 1.0F);
+        if (victim instanceof ServerPlayer hit) {
+            com.example.examplemod.network.ModMessages.sendToPlayer(
+                    new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.SHAKE,
+                            -1, 0, 0, 0, 2.2, 0, 0, 9, 0), hit);
+        }
     }
 }

@@ -87,7 +87,7 @@ public class GamblerSkills implements CharacterSkills {
         LivingEntity target = findLookTarget(player, level, 8.0);
         if (target == null) {
             // SkillManager가 미리 막지만 만약을 위해 — 게이지 전액 환불
-            player.sendSystemMessage(Component.literal("대상이 없습니다."));
+            Notice.fail(player, "대상이 없습니다.");
             UltimateGaugeManager.addGauge(player, UltimateGaugeManager.MAX_GAUGE);
             return;
         }

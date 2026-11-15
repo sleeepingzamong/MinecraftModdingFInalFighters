@@ -54,13 +54,9 @@ public class CommonCombatActions {
         if (item != null) {
             projectile.setItem(item);   // budda 등 모델 교체
         }
-        // 복사 스킬 시전 중이면 데미지 +10%, 그리고 투사체에 "출처" 도장 찍기
-        float finalDamage = damage;
+        // 투사체에 "출처"(캐릭터·슬롯) 도장 찍기 — 궁 게이지·도적 표식 등이 이걸 봄
         var dataOpt = player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA);
-        if (dataOpt.map(PlayerCombatData::isCopyBuffActive).orElse(false)) {
-            finalDamage *= 1.1F;
-        }
-        projectile.setDamage(finalDamage);
+        projectile.setDamage(damage);
         dataOpt.ifPresent(d -> projectile.setSource(d.getCastCharacter(), d.getCastSlot()));
         projectile.setHitboxScale(hitboxScale);
         level.addFreshEntity(projectile);

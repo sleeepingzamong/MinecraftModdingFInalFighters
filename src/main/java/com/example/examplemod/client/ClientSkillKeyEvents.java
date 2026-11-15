@@ -112,6 +112,7 @@ while (ModKeyMappings.DASH_KEY.consumeClick()) {
         while (ModKeyMappings.ULTIMATE_KEY.consumeClick()) {
             if (ClientCombatData.getUltimateGauge() < 100) {
                 HudFx.triggerUltNotReady();   // 게이지 부족 → 궁 바 흔들림 피드백
+                HudFx.triggerSkillDenied(2);  // + 궁 스킬 칸도 빨갛게 흔들림
             }
             ModMessages.sendToServer(new UseSkillC2SPacket(SkillType.ULTIMATE, 0));
         }
@@ -122,12 +123,14 @@ while (ModKeyMappings.DASH_KEY.consumeClick()) {
                 if (ClientCombatData.getStamina() < 1) {
                     HudFx.triggerLowStamina();
                 }
+                denyIfCooling(SkillType.SKILL_1, 0);
                 ModMessages.sendToServer(new UseSkillC2SPacket(SkillType.SKILL_1, 0));
             }
             while (ModKeyMappings.SKILL_2_KEY.consumeClick()) {
                 if (ClientCombatData.getStamina() < 1) {
                     HudFx.triggerLowStamina();
                 }
+                denyIfCooling(SkillType.SKILL_2, 1);
                 ModMessages.sendToServer(new UseSkillC2SPacket(SkillType.SKILL_2, 0));
             }
             skill1ChargeTick = 0;
@@ -137,6 +140,7 @@ while (ModKeyMappings.DASH_KEY.consumeClick()) {
             wasSkill2Down = false;
             wasUltimateDown = false;
             swingTimer = 0;
+            syncCharge(0);
             return;
         }
 
@@ -147,6 +151,11 @@ while (ModKeyMappings.DASH_KEY.consumeClick()) {
 
         boolean isSkill1Down = ModKeyMappings.SKILL_1_KEY.isDown();
         boolean isSkill2Down = ModKeyMappings.SKILL_2_KEY.isDown();
+
+        // 차징 시작·끝을 서버에 알림 → 상대 화면에도 차징 자세·기 모으는 빛이 보임 (본인 연출은 ClientChargeStates)
+        LocalPlayer me = Minecraft.getInstance().player;
+        boolean holdingBang = me != null && me.getMainHandItem().is(ModItems.RUYI_JINGU_BANG.get());
+        syncCharge(holdingBang && !isStunnedNow() ? (isSkill1Down ? 1 : isSkill2Down ? 2 : 0) : 0);
 
         handleChargeFeedback(isSkill1Down || isSkill2Down);
 
@@ -162,6 +171,7 @@ while (ModKeyMappings.DASH_KEY.consumeClick()) {
             if (ClientCombatData.getStamina() < 1) {
                 HudFx.triggerLowStamina();
             }
+            denyIfCooling(SkillType.SKILL_1, 0);
             ModMessages.sendToServer(new UseSkillC2SPacket(SkillType.SKILL_1, skill1ChargeTick));
             skill1ChargeTick = 0;
         }
@@ -170,6 +180,7 @@ while (ModKeyMappings.DASH_KEY.consumeClick()) {
             if (ClientCombatData.getStamina() < 1) {
                 HudFx.triggerLowStamina();
             }
+            denyIfCooling(SkillType.SKILL_2, 1);
             ModMessages.sendToServer(new UseSkillC2SPacket(SkillType.SKILL_2, skill2ChargeTick));
             skill2ChargeTick = 0;
         }
@@ -200,27 +211,33 @@ while (ModKeyMappings.DASH_KEY.consumeClick()) {
             player.swing(InteractionHand.MAIN_HAND);
             swingTimer = 0;
         }
-
-        // 기 모으는 파티클 (차징할수록 많아짐)
-        spawnChargeParticles(player, getActiveChargeTick());
+        // 기 모으는 빛·차징음·풀차징 신호는 ClientChargeStates가 (본인·상대 공통으로) 그림
     }
 
-    private static void spawnChargeParticles(LocalPlayer player, int chargeTick) {
-        int count = 1 + chargeTick / 8;
-        double radius = 1.0;
-        double baseAngle = player.tickCount * 0.25;
+    // 쿨타임 중에 누름 → 그 스킬 칸이 빨갛게 흔들림 (예전엔 아무 반응이 없었음).
+    // 도적 X는 표식이 살아 있는 동안 재입력(돌진)이 쿨타임을 무시하므로 제외
+    private static void denyIfCooling(SkillType slot, int index) {
+        if (ClientSkillCooldowns.getRemaining(slot) <= 0) {
+            return;
+        }
+        if (slot == SkillType.SKILL_2 && "DOJUK".equals(ClientCombatData.getCharacter()) && ClientMarkGlow.any()) {
+            return;
+        }
+        HudFx.triggerSkillDenied(index);
+    }
 
-        for (int k = 0; k < count; k++) {
-            double angle = baseAngle + k * (Math.PI * 2 / count);
-            double px = player.getX() + Math.cos(angle) * radius;
-            double py = player.getY() + 0.5 + Math.random();
-            double pz = player.getZ() + Math.sin(angle) * radius;
+    // 차징 상태가 바뀔 때만 서버에 알리고 본인 연출도 켜고 끔 (0 = 끝, 1 = Z, 2 = X)
+    private static int sentCharge = 0;
 
-            player.level().addParticle(
-                    ParticleTypes.CRIT,
-                    px, py, pz,
-                    -Math.cos(angle) * 0.05, 0.05, -Math.sin(angle) * 0.05
-            );
+    private static void syncCharge(int skill) {
+        if (skill == sentCharge) {
+            return;
+        }
+        sentCharge = skill;
+        ModMessages.sendToServer(new com.example.examplemod.network.ChargeC2SPacket(skill));
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player != null) {
+            ClientChargeStates.setLocal(player.getId(), skill);
         }
     }
 

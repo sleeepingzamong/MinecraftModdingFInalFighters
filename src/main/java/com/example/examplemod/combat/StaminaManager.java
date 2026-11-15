@@ -27,10 +27,17 @@ public class StaminaManager {
     }
 
     public static boolean consumeStamina(ServerPlayer player, int amount) {
+        return consumeStamina(player, amount, true);
+    }
+
+    // notify = false: 부족해도 알림 없이 실패만 (대쉬 — Ctrl이 달리기 키와 같아서 알림이 계속 뜨지 않게)
+    public static boolean consumeStamina(ServerPlayer player, int amount, boolean notify) {
         int currentStamina = getStamina(player);
 
         if (currentStamina < amount) {
-            player.sendSystemMessage(Component.literal("스테미나가 부족합니다."));
+            if (notify) {
+                Notice.fail(player, "스태미나가 부족합니다.");
+            }
             return false;
         }
         int newStamina = currentStamina - amount;

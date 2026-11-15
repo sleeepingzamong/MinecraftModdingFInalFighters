@@ -91,20 +91,6 @@ public class SkillProjectileEntity extends ThrowableItemProjectile {
         this.sourceSlot = slot;
     }
 
-    // 맞은 대상이 플레이어면 "복사 보관함"에 이 스킬을 저장 (스킬1·2만)
-    private void recordCopy(Entity victim) {
-        if (this.sourceSlot != SkillType.SKILL_1 && this.sourceSlot != SkillType.SKILL_2) {
-            return;   // 궁극기 등은 복사 대상 아님
-        }
-        if (victim instanceof ServerPlayer hitPlayer) {
-            hitPlayer.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA).ifPresent(data -> {
-                data.setCopiedCharacter(this.sourceCharacter);
-                data.setCopiedSlot(this.sourceSlot);
-            });
-            CombatSync.syncStats(hitPlayer);   // HUD에 복사 스킬 갱신
-        }
-    }
-
     // 도박사: 카드 명중 → 부착 / 총알 명중 → 카드에 액면가 누적 (아이템 종류로 식별)
     private void recordGamblerCard(Entity victim) {
         if (!(victim instanceof LivingEntity living) || !(this.getOwner() instanceof ServerPlayer shooter)) {
@@ -301,7 +287,6 @@ public void tick() {
     // 히트박스에 닿는 적 직접 판정 (직선 판정만으론 큰 박스가 반영 안 됨)
     for (Entity e : this.level().getEntities(this, this.getBoundingBox(), this::canHitEntity)) {
         if (e instanceof LivingEntity) {
-            this.recordCopy(e);
             this.recordDojukMark(e);
             boolean ultDamage = this.sourceSlot == SkillType.ULTIMATE;   // 궁극기 투사체는 시전자 게이지 충전 없음
             if (ultDamage) {
@@ -374,7 +359,6 @@ protected AABB makeBoundingBox() {
     protected void onHitEntity(EntityHitResult result) {
         super.onHitEntity(result);
         if (!level().isClientSide) {
-            this.recordCopy(result.getEntity());
             this.recordDojukMark(result.getEntity());
             boolean ultDamage = this.sourceSlot == SkillType.ULTIMATE;   // 궁극기 투사체는 시전자 게이지 충전 없음
             if (ultDamage) {

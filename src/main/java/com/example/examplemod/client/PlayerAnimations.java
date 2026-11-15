@@ -55,6 +55,9 @@ public class PlayerAnimations {
 
     // 양손 무기(BC 대기 자세 보유) 달리기 보정: BC 자세가 AO 달리기와 겹치면 팔이 위로 붕 뜨므로,
     // 달리는 동안만 무기별 "달리기 팔 자세"를 BC보다 높은 우선순위로 덮어씌운다
+    // 가드: 무기를 몸 앞으로 들어 막는 자세 (가드 키 누르는 동안, 본인+상대 화면). 다리는 안 건드려서 걸으면 다리는 그대로 움직임
+    private static final ResourceLocation GUARD_LAYER = new ResourceLocation(ExampleMod.MODID, "guard_layer");
+    private static final ResourceLocation GUARD_ANIM = new ResourceLocation(ExampleMod.MODID, "guard");
     private static final ResourceLocation RUN_LOWER_LAYER = new ResourceLocation(ExampleMod.MODID, "run_lower_layer");
     private static final ResourceLocation RUN_LOWER_ANIM = new ResourceLocation(ExampleMod.MODID, "run_lower");     // 해머·도끼 (내려 잡기)
     private static final ResourceLocation RUN_SCYTHE_ANIM = new ResourceLocation(ExampleMod.MODID, "run_scythe");   // 낫 (대기 자세 그대로)
@@ -127,6 +130,8 @@ public class PlayerAnimations {
                 PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
                         RUN_LOWER_LAYER, 5000, player -> new ModifierLayer<>());   // BC 자세(~2000)보다 위
                 PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
+                        GUARD_LAYER, 6000, player -> new ModifierLayer<>());       // 달리기 팔 자세보다도 위 (가드가 우선)
+                PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
                         LOCO_LAYER, 38, player -> {
                             // 이동 모션 (맨 밑에 깔림) + 관절 굽힘 — 트랙은 걷기/뛰기 전환 시 틱에서 교체
                             ModifierLayer<IAnimation> layer = new ModifierLayer<>();
@@ -187,6 +192,16 @@ public class PlayerAnimations {
 
         // 플레이어별 현재 적용 중인 달리기 팔 자세 (없으면 미적용)
         private static final java.util.Map<Integer, ResourceLocation> RUN_POSE_ACTIVE = new java.util.HashMap<>();
+        // 가드 자세가 켜져 있는 플레이어 id
+        private static final java.util.Set<Integer> GUARD_ACTIVE = new java.util.HashSet<>();
+        // 남(본인 제외)의 손오공 차징 자세가 켜져 있는 플레이어 id
+        private static final java.util.Set<Integer> REMOTE_CHARGE_ACTIVE = new java.util.HashSet<>();
+
+        // 가드 자세 켜고 끌 때 페이드 (3틱 — 막는 동작이라 빠르게)
+        private static dev.kosmx.playerAnim.api.layered.modifier.AbstractFadeModifier guardFade() {
+            return dev.kosmx.playerAnim.api.layered.modifier.AbstractFadeModifier.standardFadeIn(
+                    3, dev.kosmx.playerAnim.core.util.Ease.OUTSINE);
+        }
 
         // 무기별 달리기 팔 자세 (BC 대기 자세가 있는 무기만) — null이면 보정 없음
         private static ResourceLocation runPoseFor(net.minecraft.world.item.ItemStack stack) {
@@ -245,10 +260,32 @@ public class PlayerAnimations {
             if (Minecraft.getInstance().level == null) {
                 LOCO_STATE.clear();
                 RUN_POSE_ACTIVE.clear();
+                GUARD_ACTIVE.clear();
+                REMOTE_CHARGE_ACTIVE.clear();
                 return;
             }
 
             for (AbstractClientPlayer clientPlayer : Minecraft.getInstance().level.players()) {
+                // ===== 남의 손오공 Z/X 차징 자세 (본인 자세는 위 onClientTick이 직접 관리) =====
+                if (clientPlayer != Minecraft.getInstance().player) {
+                    ModifierLayer<IAnimation> chargeLayer = (ModifierLayer<IAnimation>)
+                            PlayerAnimationAccess.getPlayerAssociatedData(clientPlayer).get(ANIM_LAYER);
+                    if (chargeLayer != null) {
+                        boolean charging = ClientChargeStates.isCharging(clientPlayer);
+                        boolean on = REMOTE_CHARGE_ACTIVE.contains(clientPlayer.getId());
+                        if (charging && !on) {
+                            KeyframeAnimation anim = PlayerAnimationRegistry.getAnimation(CHARGING_ANIM);
+                            if (anim != null) {
+                                REMOTE_CHARGE_ACTIVE.add(clientPlayer.getId());
+                                chargeLayer.setAnimation(new KeyframeAnimationPlayer(anim));
+                            }
+                        } else if (!charging && on) {
+                            REMOTE_CHARGE_ACTIVE.remove(clientPlayer.getId());
+                            chargeLayer.setAnimation(null);
+                        }
+                    }
+                }
+
                 // ===== 해머 회전 베기 자세 =====
                 ModifierLayer<IAnimation> spinLayer = (ModifierLayer<IAnimation>)
                         PlayerAnimationAccess.getPlayerAssociatedData(clientPlayer).get(SPIN_LAYER);
@@ -262,6 +299,24 @@ public class PlayerAnimations {
                         }
                     } else if (!spinning && active) {
                         spinLayer.setAnimation(null);
+                    }
+                }
+
+                // ===== 가드: 무기를 몸 앞으로 들어 막는 자세 (켜고 끌 때 짧게 페이드) =====
+                ModifierLayer<IAnimation> guardLayer = (ModifierLayer<IAnimation>)
+                        PlayerAnimationAccess.getPlayerAssociatedData(clientPlayer).get(GUARD_LAYER);
+                if (guardLayer != null) {
+                    boolean guard = ClientGuardStates.isGuarding(clientPlayer) && !ClientSpinState.isSpinning(clientPlayer);
+                    boolean on = GUARD_ACTIVE.contains(clientPlayer.getId());
+                    if (guard && !on) {
+                        KeyframeAnimation anim = PlayerAnimationRegistry.getAnimation(GUARD_ANIM);
+                        if (anim != null) {
+                            GUARD_ACTIVE.add(clientPlayer.getId());
+                            guardLayer.replaceAnimationWithFade(guardFade(), new KeyframeAnimationPlayer(anim));
+                        }
+                    } else if (!guard && on) {
+                        GUARD_ACTIVE.remove(clientPlayer.getId());
+                        guardLayer.replaceAnimationWithFade(guardFade(), null);
                     }
                 }
 

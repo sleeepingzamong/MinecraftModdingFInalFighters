@@ -38,6 +38,26 @@ public class ModSounds {
     public static final RegistryObject<SoundEvent> PHOENIX_ZONE = SOUND_EVENTS.register("phoenix_zone",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, "phoenix_zone")));
 
+    // ===== 스킬 연출 추가음 (2026-11-14) =====
+    // 손오공 Z/X 차징 "우웅~" 반복음 — 클라 ChargeHumSound가 차징 동안 높이·크기를 올리며 재생
+    public static final RegistryObject<SoundEvent> MONKEY_CHARGE = SOUND_EVENTS.register("monkey_charge",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, "monkey_charge")));
+    // 손오공 풀차징(2초) "칭!"
+    public static final RegistryObject<SoundEvent> MONKEY_CHARGE_FULL = SOUND_EVENTS.register("monkey_charge_full",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, "monkey_charge_full")));
+    // 늘어난 여의봉에 맞았을 때 "봉!"
+    public static final RegistryObject<SoundEvent> MONKEY_STAFF_HIT = SOUND_EVENTS.register("monkey_staff_hit",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, "monkey_staff_hit")));
+    // 도적 궁 투명 중 기습 "스윽-샥"
+    public static final RegistryObject<SoundEvent> DOJUK_AMBUSH = SOUND_EVENTS.register("dojuk_ambush",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, "dojuk_ambush")));
+    // 도적 궁 시간 끝나 모습 드러남 "휙"
+    public static final RegistryObject<SoundEvent> DOJUK_REVEAL = SOUND_EVENTS.register("dojuk_reveal",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, "dojuk_reveal")));
+    // 해커 X 버그 무시로 공격을 막아냄 "치지직"
+    public static final RegistryObject<SoundEvent> HACKER_BLOCK = SOUND_EVENTS.register("hacker_block",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, "hacker_block")));
+
     // ===== 캐릭터별 평타/스킬 사운드 슬롯 (8캐릭터 × attack/z/x/ult = 32개) =====
     // 지금은 전부 무음 ogg가 깔려 있음 — 나중에 sounds/skill/<이름>.ogg 파일만 교체하면
     // 재시작 없이 F3+T로 새 소리가 적용된다. (키: "monkey_z", "hammer_attack" 등)
@@ -52,6 +72,20 @@ public class ModSounds {
                 SKILL_SOUNDS.put(name, SOUND_EVENTS.register(name,
                         () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, name))));
             }
+        }
+    }
+
+    // ===== 궁극기 알림음 (캐릭터별 9개, 2026-11-14) =====
+    // 궁을 쓰면 시전자 위치에서 크게(64칸까지) 울려, 어느 방향에서 누가 궁을 썼는지 소리로 알 수 있게.
+    // 시전 순간 SkillManager가 재생. 파일: sounds/skill/ult_alert_<캐릭터>.ogg (키: "monkey" 등)
+    public static final java.util.Map<String, RegistryObject<SoundEvent>> ULT_ALERTS = new java.util.HashMap<>();
+
+    static {
+        String[] chars = {"monkey", "cyborg", "dojuk", "gambler", "swordsman", "hacker", "hammer", "berserker", "phoenix"};
+        for (String c : chars) {
+            String name = "ult_alert_" + c;
+            ULT_ALERTS.put(c, SOUND_EVENTS.register(name,
+                    () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, name))));
         }
     }
 
