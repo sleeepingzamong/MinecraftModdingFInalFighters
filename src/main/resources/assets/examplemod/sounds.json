@@ -67,5 +67,18 @@
   "ult_alert_hacker": { "sounds": ["examplemod:skill/ult_alert_hacker"] },
   "ult_alert_hammer": { "sounds": ["examplemod:skill/ult_alert_hammer"] },
   "ult_alert_berserker": { "sounds": ["examplemod:skill/ult_alert_berserker"] },
-  "ult_alert_phoenix": { "sounds": ["examplemod:skill/ult_alert_phoenix"] }
+  "ult_alert_phoenix": { "sounds": ["examplemod:skill/ult_alert_phoenix"] },
+
+  "laser_fire": { "sounds": ["examplemod:skill/laser_fire"] },
+  "laser_loop": { "sounds": ["examplemod:skill/laser_loop"] },
+  "laser_impact": { "sounds": ["examplemod:skill/laser_impact"] },
+  "laser_end": { "sounds": ["examplemod:skill/laser_end"] },
+
+  "bullet_hit": { "sounds": ["examplemod:skill/bullet_hit"] },
+  "booster_fizzle": { "sounds": ["examplemod:skill/booster_fizzle"] },
+  "booster_crash": { "sounds": ["examplemod:skill/booster_crash"] },
+  "buddha_impact": { "sounds": ["examplemod:skill/buddha_impact"] },
+  "buddha_fade": { "sounds": ["examplemod:skill/buddha_fade"] },
+  "clone_spawn": { "sounds": ["examplemod:skill/clone_spawn"] },
+  "clone_glitch": { "sounds": ["examplemod:skill/clone_glitch"] }
 }

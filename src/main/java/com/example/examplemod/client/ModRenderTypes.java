@@ -88,6 +88,20 @@ public class ModRenderTypes extends RenderType {
                         .createCompositeState(false)));
     }
 
+    // 빛나는 아이템 덧칠 (검사 궁 푸른 칼날, 2026-11-15): 손에 든 아이템 모델을 한 번 더 그리되
+    // 조명 없이(발광) 색만 곱해서 더하기 혼합 → 칼날이 파랗게 빛남. 그림의 투명한 칸은 알파로 걸러져 안 더해짐
+    public static final RenderType ITEM_GLOW = create("examplemod_item_glow",
+            DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, 1536, true, false,
+            CompositeState.builder()
+                    .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE_SHADER)
+                    .setTextureState(new TextureStateShard(
+                            net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS, false, false))
+                    .setTransparencyState(LIGHTNING_TRANSPARENCY)
+                    .setCullState(NO_CULL)
+                    .setOverlayState(OVERLAY)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .createCompositeState(false));
+
     // 반투명 유령 몸 (도적 투명 페이드·근접 아지랑이·본인 F5, 해킹 RGB 잔상): 플레이어 스킨 그대로 + 깊이 기록 없음.
     // 깊이를 안 써서 몸 뒤쪽 면도 비쳐 보이는데, 흐릿한 유령이라 오히려 자연스러움
     private static final java.util.Map<ResourceLocation, RenderType> GHOSTS = new java.util.HashMap<>();

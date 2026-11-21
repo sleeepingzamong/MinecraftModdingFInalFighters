@@ -288,6 +288,7 @@ public void tick() {
     for (Entity e : this.level().getEntities(this, this.getBoundingBox(), this::canHitEntity)) {
         if (e instanceof LivingEntity) {
             this.recordDojukMark(e);
+            this.impactFxEntity(e);   // 총알 불꽃·부처 충격파 (데미지 전에 — 헤드샷 판정 위치가 그대로일 때)
             boolean ultDamage = this.sourceSlot == SkillType.ULTIMATE;   // 궁극기 투사체는 시전자 게이지 충전 없음
             if (ultDamage) {
                 com.example.examplemod.combat.UltimateGaugeEvents.setUltimateDamage(true);
@@ -311,16 +312,81 @@ public void tick() {
         }
     }
 
-    // 거리/수명 소멸 (기존)
+    // 거리/수명 소멸 (기존) — 부처는 금가루로 흩어지는 연출
     if (this.maxDistanceSqr >= 0 && this.startPos != null
             && this.position().distanceToSqr(this.startPos) >= this.maxDistanceSqr) {
+        this.fadeFx();
         this.discard();
         return;
     }
     if (this.tickCount > 100) {
+        this.fadeFx();
         this.discard();
     }
 }
+
+    // ===== 2026-11-15 연출 3차: 총알·부처 착탄 (클라 ClientImpactFx가 그림) =====
+
+    // 사람·몹에 맞음: 총알 = 작은 불꽃 + 금빛 칩 + "틱"(헤드샷은 기존 크리티컬 소리), 부처 = 바닥 금빛 충격파 + 근처 화면 흔들림 + "쿵+징"
+    private void impactFxEntity(Entity victim) {
+        if (!(this.level() instanceof ServerLevel level)) {
+            return;
+        }
+        Vec3 vel = this.getDeltaMovement();
+        Vec3 dir = vel.lengthSqr() < 1.0E-6 ? Vec3.ZERO : vel.normalize();
+        if (this.getItem().is(ModItems.BULLET.get())) {
+            Vec3 p = this.position();
+            sendFx(new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.BULLET_HIT,
+                    victim.getId(), p.x, p.y, p.z, dir.x, dir.y, dir.z, 0, 0));
+            if (!this.isHeadshot(victim)) {
+                level.playSound(null, p.x, p.y, p.z, com.example.examplemod.registry.ModSounds.BULLET_HIT.get(),
+                        SoundSource.PLAYERS, 0.9F, 0.9F + this.random.nextFloat() * 0.2F);
+            }
+        } else if (this.getItem().is(ModItems.BUDDA.get())) {
+            Vec3 flat = new Vec3(dir.x, 0, dir.z);
+            flat = flat.lengthSqr() < 1.0E-6 ? new Vec3(0, 0, 1) : flat.normalize();
+            sendFx(new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.BUDDHA,
+                    victim.getId(), victim.getX(), victim.getY(), victim.getZ(), flat.x, 0, flat.z, 0, 0));
+            level.playSound(null, victim.getX(), victim.getY() + 1.0, victim.getZ(),
+                    com.example.examplemod.registry.ModSounds.BUDDHA_IMPACT.get(), SoundSource.PLAYERS, 2.5F, 1.0F);
+        }
+    }
+
+    // 블록에 맞음: 총알 = 돌가루·불꽃 + 블록 맞는 소리, 부처 = 돌가루 + 벽면 고리 + "쿵+징" (벽에 남는 자국은 사용자 요청으로 없음)
+    private void impactFxBlock(net.minecraft.world.phys.BlockHitResult hit) {
+        if (!(this.level() instanceof ServerLevel level)) {
+            return;
+        }
+        Vec3 p = hit.getLocation();
+        net.minecraft.core.Vec3i n = hit.getDirection().getNormal();
+        if (this.getItem().is(ModItems.BULLET.get())) {
+            sendFx(new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.BULLET_HIT,
+                    -1, p.x, p.y, p.z, n.getX(), n.getY(), n.getZ(), 0, 1));
+            net.minecraft.world.level.block.state.BlockState state = level.getBlockState(hit.getBlockPos());
+            net.minecraft.world.level.block.SoundType st = state.getSoundType(level, hit.getBlockPos(), this);
+            level.playSound(null, p.x, p.y, p.z, st.getHitSound(), SoundSource.BLOCKS, 0.7F, st.getPitch() * 1.25F);
+        } else if (this.getItem().is(ModItems.BUDDA.get())) {
+            sendFx(new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.BUDDHA,
+                    -1, p.x, p.y, p.z, n.getX(), n.getY(), n.getZ(), 60, 1));
+            level.playSound(null, p.x, p.y, p.z, com.example.examplemod.registry.ModSounds.BUDDHA_IMPACT.get(),
+                    SoundSource.PLAYERS, 2.5F, 1.0F);
+        }
+    }
+
+    // 사거리·수명 끝 (부처만): 금가루로 흩어져 위로 올라감 + 작은 종소리
+    private void fadeFx() {
+        if (!this.getItem().is(ModItems.BUDDA.get()) || !(this.level() instanceof ServerLevel level)) {
+            return;
+        }
+        sendFx(new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.BUDDHA,
+                -1, this.getX(), this.getY(), this.getZ(), 0, 0, 0, 0, 2));
+        level.playSound(null, this.getX(), this.getY(), this.getZ(),
+                com.example.examplemod.registry.ModSounds.BUDDHA_FADE.get(), SoundSource.PLAYERS, 1.2F, 1.0F);
+    }
+
+    private void sendFx(com.example.examplemod.network.FxS2CPacket packet) {
+        com.example.examplemod.network.ModMessages.sendToTracking(packet, this);
+    }
     @Override
 protected AABB makeBoundingBox() {
     AABB base = super.makeBoundingBox();   // 균일 배율(setHitboxScale) 적용된 박스
@@ -360,6 +426,9 @@ protected AABB makeBoundingBox() {
         super.onHitEntity(result);
         if (!level().isClientSide) {
             this.recordDojukMark(result.getEntity());
+            if (result.getEntity() instanceof LivingEntity) {
+                this.impactFxEntity(result.getEntity());
+            }
             boolean ultDamage = this.sourceSlot == SkillType.ULTIMATE;   // 궁극기 투사체는 시전자 게이지 충전 없음
             if (ultDamage) {
                 com.example.examplemod.combat.UltimateGaugeEvents.setUltimateDamage(true);
@@ -386,6 +455,9 @@ protected AABB makeBoundingBox() {
     protected void onHit(HitResult result) {
         super.onHit(result);
         if (!level().isClientSide) {
+            if (result.getType() == HitResult.Type.BLOCK && result instanceof net.minecraft.world.phys.BlockHitResult blockHit) {
+                this.impactFxBlock(blockHit);   // 탄흔·손바닥 자국
+            }
             discard();   // 부딪히면 사라짐
         }
     }

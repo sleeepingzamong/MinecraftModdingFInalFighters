@@ -69,11 +69,14 @@ public class HackerEvents {
         long now = level.getGameTime();
         PENDING_GLITCH.add(new GlitchBomb(player.getUUID(), departure, now + GLITCH_DELAY_TICKS));
 
-        // 연출: 출발지·도착지 양쪽에 포탈+스파크
+        // 연출 (2026-11-15 해커 초록 테마로): 떠난 자리 = 초록 격자 잔상 0.3초 + 초록 네모 픽셀이 흩어짐,
+        // 도착한 자리 = 초록 픽셀이 모여듦 (예전 보라 포털·전기 스파크 대신, 클라 ClientImpactFx가 그림)
         level.playSound(null, departure.x, departure.y, departure.z,
                 SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.8F, 1.6F);
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL, departure.x, departure.y + 1.0D, departure.z,
-                20, 0.3D, 0.7D, 0.3D, 0.05D);
+        com.example.examplemod.network.ModMessages.sendToNear(
+                new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.HACKER_GRID,
+                        player.getId(), departure.x, departure.y, departure.z, Math.toRadians(player.getYRot()), 0, 0, 0, 0),
+                level, departure.x, departure.y, departure.z, 64);
 
         player.teleportTo(level, past.x, past.y, past.z, player.getYRot(), player.getXRot());
         player.setDeltaMovement(Vec3.ZERO);
@@ -81,8 +84,10 @@ public class HackerEvents {
 
         level.playSound(null, past.x, past.y, past.z,
                 SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.8F, 1.2F);
-        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, past.x, past.y + 1.0D, past.z,
-                15, 0.3D, 0.7D, 0.3D, 0.2D);
+        com.example.examplemod.network.ModMessages.sendToNear(
+                new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.HACKER_GRID,
+                        player.getId(), past.x, past.y, past.z, Math.toRadians(player.getYRot()), 0, 0, 0, 1),
+                level, past.x, past.y, past.z, 64);
 
         // 기록 초기화 — 연속 롤백으로 과거의 과거를 오가는 왕복 방지
         history.clear();

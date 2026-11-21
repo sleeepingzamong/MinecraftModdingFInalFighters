@@ -27,6 +27,32 @@ public class FxS2CPacket {
     public static final byte MONKEY_HALO = 7;
     // 손오공 Z/X 차징 시작·끝 (본인 제외 주변에게) — entityId, seed = 0(끝)/1(Z)/2(X)
     public static final byte CHARGE = 8;
+    // 사이보그 레이저 끝: 빔이 가늘어지며 꺼짐 — entityId = 사이보그, duration = 꺼지는 틱
+    public static final byte LASER_END = 9;
+
+    // ===== 2026-11-15 연출 3차 (ClientImpactFx·ClientMotionTrails가 그림) =====
+    // 도적 X 돌진 궤적: 그림자 잔상 — entityId = 도적, seed = 1(시작)/0(끝)
+    public static final byte DOJUK_DASH = 10;
+    // 사이보그 Z 부스터 꼬리 — entityId, (a,b,c) = 돌진 방향, 위치 = 끝난 자리,
+    // seed = 1(시작) / 0(명중·스턴으로 끝: 꼬리만 사라짐) / 2(빗나감: 연기 피식) / 3(벽: 불꽃)
+    public static final byte BOOSTER = 11;
+    // 리볼버 총알 명중 — 위치 = 맞은 점, (a,b,c) = 몸: 날아온 방향 / 블록: 면 법선, seed = 0(몸)/1(블록)
+    public static final byte BULLET_HIT = 12;
+    // 손오공 궁 부처 — seed = 0(맞음: 위치 = 맞은 대상 발밑, (a,b,c) = 날아온 방향)
+    //                  / 1(벽: 위치 = 닿은 점, (a,b,c) = 면 법선) / 2(사라짐: 위치 = 부처 위치)
+    public static final byte BUDDHA = 13;
+    // 사이보그 분신 소환: 홀로그램 스캔 — entityId = 분신
+    public static final byte CLONE_SPAWN = 14;
+    // 검사 궁 푸른 초승달 검기 — entityId = 검사, seed = 휘두름 모양 씨앗
+    public static final byte SWORD_ARC = 15;
+    // 해커 Z 롤백 — seed 0: 떠난 자리 초록 격자 잔상 + 흩어지는 픽셀 / 1: 도착한 자리로 모여드는 픽셀.
+    // 위치 = 발밑, (a) = 바라보던 각도(라디안)
+    public static final byte HACKER_GRID = 16;
+    // 캐릭터별 평타 타격 이펙트 — 위치 = 맞은 점, (a,b,c) = 공격 방향, seed = HIT_* 종류
+    public static final byte HIT_FX = 17;
+
+    public static final int HIT_MONKEY = 1, HIT_HACKER = 2, HIT_SWORDSMAN = 3, HIT_DOJUK = 4,
+            HIT_HAMMER = 5, HIT_BERSERKER = 6, HIT_GAMBLER = 7;
 
     public final byte type;
     public final int entityId;

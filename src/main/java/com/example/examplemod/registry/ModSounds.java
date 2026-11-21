@@ -75,6 +75,32 @@ public class ModSounds {
         }
     }
 
+    // ===== 사이보그 레이저 (2026-11-15) =====
+    // 발사 순간 "쾅-지잉"(서버), 쏘는 동안 "위이잉" 반복·착탄점 "지직" 반복(클라 LaserSound), 꺼질 때 "치익"(서버)
+    public static final RegistryObject<SoundEvent> LASER_FIRE = SOUND_EVENTS.register("laser_fire",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, "laser_fire")));
+    public static final RegistryObject<SoundEvent> LASER_LOOP = SOUND_EVENTS.register("laser_loop",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, "laser_loop")));
+    public static final RegistryObject<SoundEvent> LASER_IMPACT = SOUND_EVENTS.register("laser_impact",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, "laser_impact")));
+    public static final RegistryObject<SoundEvent> LASER_END = SOUND_EVENTS.register("laser_end",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, "laser_end")));
+
+    // ===== 연출 3차 (2026-11-15, FxSoundLab fx3) =====
+    // 총알 몸통 명중 "틱", 사이보그 부스터 꺼짐 "피식"·벽 충돌 "쾅", 부처 착탄 "쿵+징"·사라짐 "땡~", 분신 소환 "삐빅-위잉"·소멸 "치지직-뚝"
+    public static final RegistryObject<SoundEvent> BULLET_HIT = register("bullet_hit");
+    public static final RegistryObject<SoundEvent> BOOSTER_FIZZLE = register("booster_fizzle");
+    public static final RegistryObject<SoundEvent> BOOSTER_CRASH = register("booster_crash");
+    public static final RegistryObject<SoundEvent> BUDDHA_IMPACT = register("buddha_impact");
+    public static final RegistryObject<SoundEvent> BUDDHA_FADE = register("buddha_fade");
+    public static final RegistryObject<SoundEvent> CLONE_SPAWN = register("clone_spawn");
+    public static final RegistryObject<SoundEvent> CLONE_GLITCH = register("clone_glitch");
+
+    private static RegistryObject<SoundEvent> register(String name) {
+        return SOUND_EVENTS.register(name,
+                () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, name)));
+    }
+
     // ===== 궁극기 알림음 (캐릭터별 9개, 2026-11-14) =====
     // 궁을 쓰면 시전자 위치에서 크게(64칸까지) 울려, 어느 방향에서 누가 궁을 썼는지 소리로 알 수 있게.
     // 시전 순간 SkillManager가 재생. 파일: sounds/skill/ult_alert_<캐릭터>.ogg (키: "monkey" 등)

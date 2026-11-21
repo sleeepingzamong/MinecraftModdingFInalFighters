@@ -14,6 +14,9 @@ public class HammerSkills implements CharacterSkills{
         // 사거리 무제한 — 땅에 닿거나 수명(5초)이 다하면 소멸
         CommonCombatActions.fireProjectile(player, CommonCombatActions.UNLIMITED_RANGE,
                 new net.minecraft.world.item.ItemStack(com.example.examplemod.registry.ModItems.HAMMER_THROWN.get()), 2.0F);
+        // 던지는 모션 (팔을 젖혔다 내던짐, 모두에게 보임). 망치가 날아가는 동안 손의 망치는 클라 HammerThrowHider가 숨김
+        com.example.examplemod.network.ModMessages.sendToTrackingAndSelf(
+                new com.example.examplemod.network.PlayAnimationS2CPacket(player.getId(), "hammer_throw"), player);
     }
 
      @Override

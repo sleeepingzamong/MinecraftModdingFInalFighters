@@ -27,10 +27,18 @@ public class PlayerAnimations {
             return;
         }
         if (mc.level.getEntity(entityId) instanceof AbstractClientPlayer clientPlayer) {
+            // 해머 궁·리볼버는 예전 그대로 CAST_LAYER(무릎 굽힘 보정 포함), 새 모션(해머 던지기 등)은 보정 없는 SKILL_LAYER
+            boolean legacy = "hammer_ultimate".equals(animName) || "gun_shot".equals(animName);
             Tick.playCastAnimationOnLayer(clientPlayer,
-                    new ResourceLocation(ExampleMod.MODID, animName));
+                    new ResourceLocation(ExampleMod.MODID, animName), legacy ? CAST_LAYER : SKILL_LAYER);
+            if ("gun_shot".equals(animName)) {
+                ClientMotionTrails.onGunShot(clientPlayer);   // 총구 섬광
+            }
         }
     }
+
+    // 1회성 스킬 모션 슬롯 (관절 보정 없음) — 해머 던지기 (2026-11-15)
+    private static final ResourceLocation SKILL_LAYER = new ResourceLocation(ExampleMod.MODID, "skill_cast_layer");
 
     // 플레이어에 달아둘 "애니메이션 슬롯"의 고유 키
     private static final ResourceLocation ANIM_LAYER = new ResourceLocation(ExampleMod.MODID, "charging_layer");
@@ -127,6 +135,8 @@ public class PlayerAnimations {
                             layer.addModifierBefore(LimbBendModifier.legs(HAMMER_ULT_BEND_RIGHT, HAMMER_ULT_BEND_LEFT));
                             return layer;
                         });
+                PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
+                        SKILL_LAYER, 45, player -> new ModifierLayer<>());          // 해머 던지기 등 (보정 없음)
                 PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
                         RUN_LOWER_LAYER, 5000, player -> new ModifierLayer<>());   // BC 자세(~2000)보다 위
                 PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
@@ -226,9 +236,10 @@ public class PlayerAnimations {
 
         // 서버 지시로 1회성 시전 모션 재생 (본인 + 상대 화면 모두)
         @SuppressWarnings("unchecked")
-        public static void playCastAnimationOnLayer(AbstractClientPlayer clientPlayer, ResourceLocation animKey) {
+        public static void playCastAnimationOnLayer(AbstractClientPlayer clientPlayer, ResourceLocation animKey,
+                                                    ResourceLocation layerKey) {
             ModifierLayer<IAnimation> layer = (ModifierLayer<IAnimation>)
-                    PlayerAnimationAccess.getPlayerAssociatedData(clientPlayer).get(CAST_LAYER);
+                    PlayerAnimationAccess.getPlayerAssociatedData(clientPlayer).get(layerKey);
             if (layer == null) {
                 return;
             }

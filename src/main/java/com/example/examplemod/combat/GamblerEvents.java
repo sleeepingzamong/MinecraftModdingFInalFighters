@@ -23,6 +23,10 @@ import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+
 // 도박사: 코인(만료·공격력 ±15%) + 블랙잭 카드(누적 21 = 폭발) + 룰렛 궁극기(돔 연출)
 @Mod.EventBusSubscriber(
         modid = ExampleMod.MODID,
@@ -159,7 +163,7 @@ public class GamblerEvents {
 
             // 검은 유리 돔 (공기인 칸만 채우고 위치 기록 → 끝나면 복원)
             Vec3 domeCenter = center.add(0, 1, 0);
-            buildDome(level, domeCenter, data);
+            buildDome(level, domeCenter, data, caster);
 
             // 제3자는 돔 밖으로 밀어냄 (둘만의 결계)
             for (LivingEntity bystander : level.getEntitiesOfClass(LivingEntity.class,
@@ -211,6 +215,7 @@ public class GamblerEvents {
     }
 
     private static void tickRoulette(ServerPlayer caster, ServerLevel level, PlayerCombatData data) {
+        advanceDomeBuild(caster, level, data);   // 돔이 아래부터 한 층씩 쌓임 (0.5초)
         Entity partnerEntity = level.getEntity(data.getRoulettePartnerId());
         if (!(partnerEntity instanceof LivingEntity partner) || !partnerEntity.isAlive()) {
             cleanupRoulette(caster, level, data);   // 상대 소멸 → 즉시 정리
@@ -328,10 +333,12 @@ public class GamblerEvents {
             data.setRouletteReel(i, CoinType.NONE);
         }
 
-        for (BlockPos pos : data.getRouletteDomeBlocks()) {
-            if (level.getBlockState(pos).is(Blocks.BLACK_STAINED_GLASS)) {
-                level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);   // 원래 공기였던 칸만 되돌림
-            }
+        // 돔: 위에서부터 0.5초에 걸쳐 깨지며 열림 (아직 못 쌓은 칸은 그냥 버림). 원래 공기였던 칸만 되돌림
+        DOME_BUILD.remove(caster.getUUID());
+        if (!data.getRouletteDomeBlocks().isEmpty()) {
+            List<BlockPos> top = new ArrayList<>(data.getRouletteDomeBlocks());
+            top.sort((p, q) -> Integer.compare(q.getY(), p.getY()));
+            DOME_BREAK.add(new DomeBreak(level, new ArrayDeque<>(top), Math.max(1, (top.size() + DOME_ANIM_TICKS - 1) / DOME_ANIM_TICKS)));
         }
         data.getRouletteDomeBlocks().clear();
 
@@ -404,8 +411,21 @@ public class GamblerEvents {
 
     // ----- 룰렛 보조 -----
 
-    private static void buildDome(ServerLevel level, Vec3 center, PlayerCombatData data) {
+    // ===== 돔 쌓기·깨기 연출 (2026-11-15) =====
+    // 예전엔 한 번에 생기고 한 번에 사라졌음 → 아래에서부터 0.5초에 걸쳐 쌓이며 닫히고("착착착"), 끝나면 위에서부터 깨짐(유리 깨지는 소리·파편).
+    // 둘은 연출 내내 제자리 고정(pinTo)이라 쌓이는 동안 빠져나갈 수 없음. 제3자 밀어내기는 지금처럼 시전 즉시
+    private static final int DOME_ANIM_TICKS = 10;
+
+    private record DomeBuild(java.util.ArrayDeque<BlockPos> queue, int perTick) {}
+
+    private record DomeBreak(ServerLevel level, java.util.ArrayDeque<BlockPos> queue, int perTick) {}
+
+    private static final java.util.Map<java.util.UUID, DomeBuild> DOME_BUILD = new java.util.HashMap<>();
+    private static final java.util.List<DomeBreak> DOME_BREAK = new java.util.ArrayList<>();
+
+    private static void buildDome(ServerLevel level, Vec3 center, PlayerCombatData data, ServerPlayer caster) {
         BlockPos c = BlockPos.containing(center);
+        List<BlockPos> shell = new ArrayList<>();
         for (int dx = -DOME_RADIUS; dx <= DOME_RADIUS; dx++) {
             for (int dy = -DOME_RADIUS; dy <= DOME_RADIUS; dy++) {
                 for (int dz = -DOME_RADIUS; dz <= DOME_RADIUS; dz++) {
@@ -415,12 +435,98 @@ public class GamblerEvents {
                     }
                     BlockPos pos = c.offset(dx, dy, dz);
                     if (level.getBlockState(pos).isAir()) {
-                        level.setBlock(pos, Blocks.BLACK_STAINED_GLASS.defaultBlockState(), 3);
-                        data.getRouletteDomeBlocks().add(pos.immutable());
+                        shell.add(pos.immutable());
                     }
                 }
             }
         }
+        shell.sort((p, q) -> Integer.compare(p.getY(), q.getY()));   // 아래층부터
+        DomeBuild build = new DomeBuild(new java.util.ArrayDeque<>(shell), Math.max(1, (shell.size() + DOME_ANIM_TICKS - 1) / DOME_ANIM_TICKS));
+        DOME_BUILD.put(caster.getUUID(), build);
+        placeDomeBatch(level, data, build);   // 첫 층은 바로
+    }
+
+    // 매 틱 (룰렛 진행 중): 다음 층 묶음 놓기
+    private static void advanceDomeBuild(ServerPlayer caster, ServerLevel level, PlayerCombatData data) {
+        DomeBuild build = DOME_BUILD.get(caster.getUUID());
+        if (build == null) {
+            return;
+        }
+        placeDomeBatch(level, data, build);
+        if (build.queue().isEmpty()) {
+            DOME_BUILD.remove(caster.getUUID());
+        }
+    }
+
+    private static void placeDomeBatch(ServerLevel level, PlayerCombatData data, DomeBuild build) {
+        List<BlockPos> placed = new ArrayList<>();
+        for (int i = 0; i < build.perTick() && !build.queue().isEmpty(); i++) {
+            BlockPos pos = build.queue().poll();
+            if (level.getBlockState(pos).isAir()) {   // 그 사이 뭔가 생겼으면 건너뜀
+                level.setBlock(pos, Blocks.BLACK_STAINED_GLASS.defaultBlockState(), 3);
+                data.getRouletteDomeBlocks().add(pos);
+                placed.add(pos);
+            }
+        }
+        // 유리 놓는 "착착착" — 한 틱에 두 군데만 (수십 개를 다 울리면 시끄러움)
+        for (int k = 0; k < 2 && !placed.isEmpty(); k++) {
+            BlockPos p = placed.get(level.getRandom().nextInt(placed.size()));
+            level.playSound(null, p, net.minecraft.sounds.SoundEvents.GLASS_PLACE, net.minecraft.sounds.SoundSource.BLOCKS,
+                    0.7F, 0.9F + level.getRandom().nextFloat() * 0.4F);
+        }
+    }
+
+    // 깨지는 돔: 서버 월드 틱마다 위층부터 묶음으로 지움 (시전자가 나가도 끝까지 진행)
+    @SubscribeEvent
+    public static void onLevelTick(net.minecraftforge.event.TickEvent.LevelTickEvent event) {
+        if (event.phase != net.minecraftforge.event.TickEvent.Phase.END || DOME_BREAK.isEmpty()
+                || !(event.level instanceof ServerLevel level)) {
+            return;
+        }
+        java.util.Iterator<DomeBreak> it = DOME_BREAK.iterator();
+        while (it.hasNext()) {
+            DomeBreak job = it.next();
+            if (job.level() != level) {
+                continue;
+            }
+            breakDomeBatch(job, false);
+            if (job.queue().isEmpty()) {
+                it.remove();
+            }
+        }
+    }
+
+    private static void breakDomeBatch(DomeBreak job, boolean all) {
+        ServerLevel level = job.level();
+        net.minecraft.core.particles.BlockParticleOption shard = new net.minecraft.core.particles.BlockParticleOption(
+                ParticleTypes.BLOCK, Blocks.BLACK_STAINED_GLASS.defaultBlockState());
+        List<BlockPos> broken = new ArrayList<>();
+        int n = all ? Integer.MAX_VALUE : job.perTick();
+        for (int i = 0; i < n && !job.queue().isEmpty(); i++) {
+            BlockPos pos = job.queue().poll();
+            if (level.getBlockState(pos).is(Blocks.BLACK_STAINED_GLASS)) {
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                broken.add(pos);
+                if (!all && broken.size() % 3 == 0) {   // 파편은 세 칸에 한 번 (패킷 절약)
+                    level.sendParticles(shard, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 4, 0.3, 0.3, 0.3, 0.05);
+                }
+            }
+        }
+        for (int k = 0; k < 3 && !all && !broken.isEmpty(); k++) {
+            BlockPos p = broken.get(level.getRandom().nextInt(broken.size()));
+            level.playSound(null, p, net.minecraft.sounds.SoundEvents.GLASS_BREAK, net.minecraft.sounds.SoundSource.BLOCKS,
+                    0.8F, 0.8F + level.getRandom().nextFloat() * 0.3F);
+        }
+    }
+
+    // 서버가 꺼지기 직전: 깨는 중이던 돔은 즉시 다 치움 (월드에 검은 유리가 남지 않게)
+    @SubscribeEvent
+    public static void onServerStopping(net.minecraftforge.event.server.ServerStoppingEvent event) {
+        for (DomeBreak job : DOME_BREAK) {
+            breakDomeBatch(job, true);
+        }
+        DOME_BREAK.clear();
+        DOME_BUILD.clear();
     }
 
     // 완전 고정: 지정 좌표에서 벗어나면 되돌리고 속도도 죽임 (시점은 자유)

@@ -42,6 +42,54 @@ public class CloneRenderer extends MobRenderer<CloneEntity, PlayerModel<CloneEnt
                 context.getModelManager()));
     }
 
+    // ===== 소환·소멸 연출 (2026-11-15) =====
+    //  - 소환 0.4초: 청록 홀로그램(반투명, 깜빡임)으로 그려지다가 스캔선(ClientImpactFx)이 머리까지 오면 실체로 + 하얀 번쩍임
+    //  - 소멸 0.35초(체력 0): 본체가 점점 깜빡이며 사라지고 청록·흰 잔상이 가로로 어긋나 지직거림 → 픽셀로 부서짐(ClientImpactFx)
+    @Override
+    public void render(CloneEntity entity, float yaw, float partialTick, com.mojang.blaze3d.vertex.PoseStack poseStack,
+                       net.minecraft.client.renderer.MultiBufferSource buffers, int light) {
+        if (GhostRender.isRendering()) {
+            super.render(entity, yaw, partialTick, poseStack, buffers, light);   // 덧그리기 안쪽 호출
+            return;
+        }
+        ResourceLocation skin = getTextureLocation(entity);
+        if (entity.isDeadOrDying()) {
+            renderGlitch(entity, skin, yaw, partialTick, poseStack, buffers, light);
+            return;
+        }
+        float spawn = ClientImpactFx.cloneSpawnProgress(entity.getId(), partialTick);
+        if (spawn >= 0F && spawn < 1F) {
+            float flicker = 0.75F + 0.25F * net.minecraft.util.Mth.sin((ClientSkillFx.now() + partialTick) * 2.7F);
+            GhostRender.renderWith(this, entity, partialTick, poseStack,
+                    GhostRender.skinOnly(buffers, skin, 0.35F, 0.95F, 1.0F, (0.22F + 0.45F * spawn) * flicker), light, 0, 0, 0);
+            return;
+        }
+        super.render(entity, yaw, partialTick, poseStack, buffers, light);
+        if (spawn >= 1F) {   // 실체가 된 직후 짧은 하얀 번쩍임
+            float a = 0.55F * (1F - (spawn - 1F) / 0.5F);
+            GhostRender.renderWith(this, entity, partialTick, poseStack,
+                    GhostRender.skinOnly(buffers, skin, 0.85F, 1F, 1F, a), light, 0, 0, 0);
+        }
+    }
+
+    private void renderGlitch(CloneEntity entity, ResourceLocation skin, float yaw, float partialTick,
+                              com.mojang.blaze3d.vertex.PoseStack poseStack,
+                              net.minecraft.client.renderer.MultiBufferSource buffers, int light) {
+        float t = net.minecraft.util.Mth.clamp((entity.getGlitchTicks() + partialTick) / CloneEntity.GLITCH_TICKS, 0F, 1F);
+        java.util.Random rng = new java.util.Random(entity.getId() * 131L + ClientSkillFx.now() * 524287L);
+        if (rng.nextFloat() > t * 0.95F) {   // 본체: 처음엔 거의 그대로, 끝으로 갈수록 자주 꺼짐
+            super.render(entity, yaw, partialTick, poseStack, buffers, light);
+        }
+        org.joml.Vector3f l = Minecraft.getInstance().gameRenderer.getMainCamera().getLeftVector();
+        double shift = 0.05 + 0.3 * t + rng.nextDouble() * 0.08;
+        double jy = rng.nextFloat() < 0.3F ? (rng.nextDouble() - 0.5) * 0.12 : 0;
+        float a = 0.55F * (1F - 0.4F * t);
+        GhostRender.renderWith(this, entity, partialTick, poseStack,
+                GhostRender.skinOnly(buffers, skin, 0.2F, 1F, 1F, a), light, l.x() * shift, jy, l.z() * shift);        // 청록 (왼쪽)
+        GhostRender.renderWith(this, entity, partialTick, poseStack,
+                GhostRender.skinOnly(buffers, skin, 1F, 1F, 1F, a * 0.7F), light, -l.x() * shift, -jy, -l.z() * shift); // 흰빛 (오른쪽)
+    }
+
     @Override
     public ResourceLocation getTextureLocation(CloneEntity entity) {
         UUID owner = entity.getOwnerUUID();

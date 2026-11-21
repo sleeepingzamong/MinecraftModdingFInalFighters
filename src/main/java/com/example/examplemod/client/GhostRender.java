@@ -33,28 +33,58 @@ public final class GhostRender {
         if (rendering || a <= 0.004F) {
             return;
         }
-        ResourceLocation skin = renderer.getTextureLocation(player);
-        RenderType skinType = RenderType.entityTranslucent(skin);   // PlayerModel이 쓰는 렌더 타입 (같은 객체로 캐시됨)
-        VertexConsumer tinted = new Tinted(buffers.getBuffer(ModRenderTypes.ghost(skin)), r, g, b, a);
-        MultiBufferSource wrapped = type -> type == skinType ? tinted : Noop.INSTANCE;
-
+        MultiBufferSource wrapped = skinOnly(buffers, renderer.getTextureLocation(player), r, g, b, a);
         boolean wasInvisible = player.isInvisible();
-        rendering = true;
-        poseStack.pushPose();
+        if (wasInvisible) {
+            player.setInvisible(false);   // 투명이면 렌더러가 몸을 안 그리므로 이 순간만 잠깐 보이게 (클라 전용, 서버와 무관)
+        }
         try {
-            poseStack.translate(dx, dy, dz);
-            if (wasInvisible) {
-                player.setInvisible(false);   // 투명이면 렌더러가 몸을 안 그리므로 이 순간만 잠깐 보이게 (클라 전용, 서버와 무관)
-            }
-            float yaw = Mth.lerp(partialTick, player.yRotO, player.getYRot());
-            renderer.render(player, yaw, partialTick, poseStack, wrapped, light);
+            renderWith(renderer, player, partialTick, poseStack, wrapped, light, dx, dy, dz);
         } finally {
             if (wasInvisible) {
                 player.setInvisible(true);
             }
+        }
+    }
+
+    // ===== 아무 렌더러로나 "가로챈 버퍼"로 한 번 더 그리기 (2026-11-15: 분신 홀로그램·글리치, 검사 궁 푸른 칼날) =====
+    public static <T extends net.minecraft.world.entity.Entity> void renderWith(
+            net.minecraft.client.renderer.entity.EntityRenderer<? super T> renderer, T entity, float partialTick,
+            PoseStack poseStack, MultiBufferSource wrapped, int light, double dx, double dy, double dz) {
+        if (rendering) {
+            return;
+        }
+        rendering = true;
+        poseStack.pushPose();
+        try {
+            poseStack.translate(dx, dy, dz);
+            float yaw = Mth.lerp(partialTick, entity.yRotO, entity.getYRot());
+            renderer.render(entity, yaw, partialTick, poseStack, wrapped, light);
+        } finally {
             poseStack.popPose();
             rendering = false;
         }
+    }
+
+    // 스킨 판(entityTranslucent(스킨))만 색·투명도를 곱해 유령 렌더 타입으로, 나머지(갑옷·아이템·이름표)는 버림
+    public static MultiBufferSource skinOnly(MultiBufferSource buffers, ResourceLocation skin,
+                                             float r, float g, float b, float a) {
+        RenderType skinType = RenderType.entityTranslucent(skin);   // PlayerModel이 쓰는 렌더 타입 (같은 객체로 캐시됨)
+        VertexConsumer tinted = new Tinted(buffers.getBuffer(ModRenderTypes.ghost(skin)), r, g, b, a);
+        return type -> type == skinType ? tinted : Noop.INSTANCE;
+    }
+
+    // 손에 든 아이템(블록 아틀라스 그림을 쓰는 판)만 빛나는 색으로 덧그림, 나머지(몸·갑옷·이름표)는 버림
+    public static MultiBufferSource itemGlowOnly(MultiBufferSource buffers, float r, float g, float b, float a) {
+        VertexConsumer glow = new Tinted(buffers.getBuffer(ModRenderTypes.ITEM_GLOW), r, g, b, a);
+        return type -> isAtlasType(type) ? glow : Noop.INSTANCE;
+    }
+
+    // 렌더 타입이 블록 아틀라스(아이템 모델 그림)를 쓰는지 — 이름표·스킨·갑옷 그림은 아님. 타입마다 한 번만 문자열 검사
+    private static final java.util.Map<RenderType, Boolean> ATLAS_TYPES = new java.util.IdentityHashMap<>();
+
+    private static boolean isAtlasType(RenderType type) {
+        return ATLAS_TYPES.computeIfAbsent(type, t -> t.toString().contains("textures/atlas/blocks.png"));
     }
 
     // 색·투명도를 곱해서 넘기는 정점 소비자

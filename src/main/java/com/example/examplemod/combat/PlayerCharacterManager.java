@@ -28,11 +28,10 @@ public class PlayerCharacterManager {
         giveCharacterWeapon(serverPlayer, characterType);
         giveCharacterArmor(serverPlayer, characterType);
 
-        // 해커: 선택 직후 롤백(Z) 못 쓰게 쿨타임부터 시작 (위치 기록이 쌓일 시간)
-        if (characterType == CharacterType.HACKER) {
-            SkillManager.applyCooldown(serverPlayer, SkillType.SKILL_1,
-                    CharacterStats.getSkillCooldown(CharacterType.HACKER, SkillType.SKILL_1));
-        }
+        // 캐릭터를 바꾸면 /clearstatus와 똑같이 모든 상태 초기화 (2026-11-15 사용자 요청)
+        // — 이전 캐릭터의 버프·표식·돌진·룰렛·스턴 등이 새 캐릭터로 넘어가지 않게.
+        //   해커 롤백(Z) 시작 쿨타임도 clearAll이 새 캐릭터 기준으로 걸어 줌
+        StatusCleanser.clearAll(serverPlayer);
     }
     }
 

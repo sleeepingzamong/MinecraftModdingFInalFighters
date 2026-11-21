@@ -98,8 +98,23 @@ public class DojukMarkEvents {
                 new com.example.examplemod.network.MarkGlowS2CPacket(target.getId(), MARK_TICKS), shooter);
     }
 
+    // 돌진 궤적 연출을 켜 둔 도적 (돌진이 끝나는 경로가 도달·취소·스턴·시간 끝·사망 등 여러 군데라 상태 변화로 한 번에 감지)
+    private static final java.util.Set<java.util.UUID> DASH_FX = new java.util.HashSet<>();
+
     // PlayerTickHub가 매 틱 호출 (이미 조회한 data를 받아 재조회 없음)
     public static void tick(ServerPlayer player, ServerLevel level, PlayerCombatData data) {
+        // 0) 돌진 시작·끝 → 주변에 그림자 잔상 켜기/끄기 (클라 ClientMotionTrails)
+        boolean dashingNow = data.getDojukDashTicks() > 0;
+        if (dashingNow != DASH_FX.contains(player.getUUID())) {
+            if (dashingNow) {
+                DASH_FX.add(player.getUUID());
+            } else {
+                DASH_FX.remove(player.getUUID());
+            }
+            com.example.examplemod.network.ModMessages.sendToTrackingAndSelf(
+                    com.example.examplemod.network.FxS2CPacket.onEntity(
+                            com.example.examplemod.network.FxS2CPacket.DOJUK_DASH, player.getId(), 0, dashingNow ? 1 : 0), player);
+        }
         {
             // 1) 표식 카운트다운 + 머리 위 단검 위치 갱신
             int mark = data.getDojukMarkTicks();
@@ -215,6 +230,8 @@ public class DojukMarkEvents {
             data.setDojukMarkTicks(0);
             data.setDojukMarkTargetId(-1);
             data.setDojukDashTicks(0);
+            // 투명 카운트다운도 끔 (투명 효과는 clearAll이 지움 — 숫자만 남아 있으면 나중에 엉뚱하게 "모습 드러냄" 연기가 터짐)
+            data.setDojukInvisTicks(0);
         });
     }
 

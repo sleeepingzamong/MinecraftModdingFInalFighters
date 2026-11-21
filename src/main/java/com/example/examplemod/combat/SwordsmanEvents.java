@@ -112,8 +112,11 @@ public class SwordsmanEvents {
                 "Swordsman enhance attack speed", ENHANCE_ATTACK_SPEED, AttributeModifier.Operation.MULTIPLY_TOTAL);
 
         ServerLevel level = (ServerLevel) player.level();
-        level.sendParticles(ParticleTypes.FLAME,
+        // 발동: 푸른 불꽃이 확 피어오름 (예전 주황 불꽃은 검사 파랑 테마와 안 맞아서 2026-11-15 교체)
+        level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,
                 player.getX(), player.getY() + 1.0D, player.getZ(), 30, 0.5D, 0.8D, 0.5D, 0.05D);
+        level.sendParticles(ENHANCE_SPARK_DUST,
+                player.getX(), player.getY() + 1.0D, player.getZ(), 16, 0.6D, 0.9D, 0.6D, 0.0D);
         // 소리는 커스텀 피리(swordsman_ult 슬롯)가 담당 — 바닐라 토템 소리 제거됨
         player.displayClientMessage(Component.literal("강화 발동! (" + (ENHANCE_DURATION_TICKS / 20) + "초)"), true);
     }
@@ -256,8 +259,8 @@ public class SwordsmanEvents {
             if (now >= until || !player.isAlive()) {
                 endEnhance(player);
             } else {
-                if (now % 5 == 0) {
-                    level.sendParticles(ParticleTypes.CRIMSON_SPORE,
+                if (now % 5 == 0) {   // 몸 주변 푸른 빛가루 (예전 빨간 포자 → 파랑)
+                    level.sendParticles(ENHANCE_SPARK_DUST,
                             player.getX(), player.getY() + 1.0D, player.getZ(), 2, 0.3D, 0.5D, 0.3D, 0.0D);
                 }
                 // 발 밑 파란 기운 — 지나간 자리에 잠깐 남아 궤적처럼 보임
@@ -272,6 +275,29 @@ public class SwordsmanEvents {
     // 강화 지속 중 발 밑에 깔리는 파란 먼지
     private static final net.minecraft.core.particles.DustParticleOptions ENHANCE_BLUE_DUST =
             new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.25F, 0.5F, 1.0F), 1.2F);
+    // 몸 주변 푸른 빛가루 (밝은 하늘색)
+    private static final net.minecraft.core.particles.DustParticleOptions ENHANCE_SPARK_DUST =
+            new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(0.55F, 0.8F, 1.0F), 0.8F);
+
+    // ===== 궁 강화 중 휘두를 때마다 푸른 초승달 검기 (2026-11-15) =====
+    // 휘두름은 본인 클라가 감지(Better Combat이 휘두를 때 공격 쿨을 0으로 되돌리는 순간)해서 직접 그리고 SwingFxC2SPacket을 보냄
+    // → 서버가 확인 후 주변 사람들에게만 퍼뜨림 (빗나간 휘두름도 보임)
+    private static final Map<UUID, Long> LAST_ARC = new HashMap<>();
+
+    public static void onClientSwing(ServerPlayer player, int seed) {
+        if (PlayerCharacterManager.getCharacter(player) != com.example.examplemod.combat.CharacterType.SWORDSMAN
+                || !isEnhanced(player) || !(player.getMainHandItem().getItem() instanceof KatanaItem)) {
+            return;
+        }
+        long now = player.level().getGameTime();
+        Long last = LAST_ARC.get(player.getUUID());
+        if (last != null && now - last < 3) {
+            return;   // 너무 잦은 요청은 무시 (조작 클라 방어)
+        }
+        LAST_ARC.put(player.getUUID(), now);
+        ModMessages.sendToTrackingOnly(com.example.examplemod.network.FxS2CPacket.onEntity(
+                com.example.examplemod.network.FxS2CPacket.SWORD_ARC, player.getId(), 0, seed), player);
+    }
 
     private static void endEnhance(ServerPlayer player) {
         ENHANCE_UNTIL.remove(player.getUUID());

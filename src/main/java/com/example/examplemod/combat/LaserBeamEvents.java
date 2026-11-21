@@ -1,27 +1,27 @@
 package com.example.examplemod.combat;
 
 import com.example.examplemod.entity.LaserBeamEntity;
+import com.example.examplemod.network.FxS2CPacket;
+import com.example.examplemod.network.ModMessages;
 import com.example.examplemod.registry.ModEntities;
-import net.minecraft.core.particles.DustParticleOptions;
+import com.example.examplemod.registry.ModSounds;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 // 사이보그 궁극기 레이저: 충전(2초) → 발사(3초). (PlayerTickHub가 매 틱 호출)
+// 빔 선은 LaserGeometry (가슴 코어 → 조준점, 벽에서 멈춤) — 클라 그림과 똑같은 선으로 판정.
+// 판정 굵기 = 보이는 굵기 0.75칸, 빔이 뻗어 나가는 동안엔 닿은 곳까지만 데미지.
+// 빔 그림·착탄 불꽃·맞은 대상 불꽃·반복음은 클라 ClientSkillFx가 (예전 빨간 상자 모델·빨간 가루·하얀 발광 테두리는 뺌)
 public class LaserBeamEvents {
 
-    private static final double RANGE  = 30.0;   // 최대 사거리(칸)
     private static final float  DAMAGE = 5.0F;   // 적중당 데미지
     private static final int    HIT_INTERVAL_TICKS = 10;   // 타격 주기 0.5초 → 초당 10 (무적틱에 의존하지 않는 자체 박자)
-    private static final double WIDTH  = 1.2;    // 빔 두께(적 판정 반경) — 보이는 굵기 2배에 맞춤
+    private static final int    FADE_TICKS = 6;   // 끝날 때 빔이 가늘어지며 꺼지는 시간 (클라)
 
     // PlayerTickHub가 매 틱 호출 (이미 조회한 data를 받아 재조회 없음)
     public static void tick(ServerPlayer player, ServerLevel level, PlayerCombatData data) {
@@ -31,27 +31,33 @@ public class LaserBeamEvents {
             rootPlayer(player);
             data.setLaserChargeTicks(charge - 1);
             if (charge - 1 == 0) {
-                // 충전 끝 → 빔 닻 엔티티 생성 (렌더러가 이걸 보고 통짜 빔을 그림)
+                // 충전 끝 → 빔 닻 엔티티 생성 (클라가 이걸 보고 빔을 그림) + 발사음 "쾅-지잉"
                 LaserBeamEntity beam = new LaserBeamEntity(ModEntities.LASER_BEAM.get(), level);
                 beam.setPos(player.getX(), player.getY(), player.getZ());
                 beam.setOwnerUUID(player.getUUID());
                 level.addFreshEntity(beam);
                 data.setLaserBeamEntityId(beam.getId());
+                level.playSound(null, player.getX(), player.getY() + 1.2, player.getZ(),
+                        ModSounds.LASER_FIRE.get(), SoundSource.PLAYERS, 3.0F, 1.0F);
             }
             return;
         }
 
         int left = data.getLaserTicksLeft();
         if (left > 0) {
-            fireLaserTick(player);
+            fireLaserTick(player, LaserGeometry.FIRE_TICKS - left);
             data.setLaserTicksLeft(left - 1);
             if (left - 1 <= 0) {
-                // 발사 종료 → 빔 엔티티 제거
+                // 발사 종료 → 빔 엔티티 제거 + 클라에 "가늘어지며 꺼짐" 연출 + 꺼지는 소리 "치익"
                 Entity beam = level.getEntity(data.getLaserBeamEntityId());
                 if (beam != null) {
                     beam.discard();
                 }
                 data.setLaserBeamEntityId(-1);
+                ModMessages.sendToTrackingAndSelf(
+                        FxS2CPacket.onEntity(FxS2CPacket.LASER_END, player.getId(), FADE_TICKS, 0), player);
+                level.playSound(null, player.getX(), player.getY() + 1.2, player.getZ(),
+                        ModSounds.LASER_END.get(), SoundSource.PLAYERS, 2.0F, 1.0F);
             }
         }
     }
@@ -63,48 +69,29 @@ public class LaserBeamEvents {
         player.hurtMarked = true;
     }
 
-    private static void fireLaserTick(ServerPlayer player) {
+    private static void fireLaserTick(ServerPlayer player, int ageTicks) {
         ServerLevel level = (ServerLevel) player.level();
         rootPlayer(player);
 
-        // 눈 → 바라보는 방향 광선
-        Vec3 start = player.getEyePosition();
-        Vec3 look = player.getLookAngle();
-        Vec3 end = start.add(look.scale(RANGE));
+        LaserGeometry.Beam beam = LaserGeometry.compute(level, player, player.getEyePosition(), player.getLookAngle());
+        double len = beam.grownLength(ageTicks + 1);   // 아직 다 안 뻗었으면 닿은 곳까지만
+        if (len <= 0.05) {
+            return;
+        }
+        Vec3 end = beam.start().add(beam.dir().scale(len));
 
-        // 벽에서 멈춤
-        BlockHitResult hit = level.clip(new ClipContext(
-                start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-        Vec3 tip = hit.getType() == HitResult.Type.MISS ? end : hit.getLocation();
-        double len = start.distanceTo(tip);
-
-        // 광선 위 적에게 데미지
-        AABB region = new AABB(start, tip).inflate(WIDTH);
+        // 빔(굵기 0.75칸)에 몸이 닿은 적에게 데미지 — 0.5초마다
+        if (level.getGameTime() % HIT_INTERVAL_TICKS != 0) {
+            return;
+        }
+        AABB region = new AABB(beam.start(), end).inflate(LaserGeometry.RADIUS + 1.0);
         for (LivingEntity t : level.getEntitiesOfClass(LivingEntity.class, region,
                 e -> e.isAlive() && e != player && !e.isAlliedTo(player))) {   // 같은 팀 제외
-            Vec3 c = t.getBoundingBox().getCenter();
-            double proj = c.subtract(start).dot(look);        // 광선 진행 방향 투영 길이
-            if (proj < 0 || proj > len) {
-                continue;                                      // 빔 구간 밖
+            if (LaserGeometry.touches(beam, len, t.getBoundingBox())) {
+                UltimateGaugeEvents.setUltimateDamage(true);   // 궁극기 데미지 → 시전자 게이지 충전 없음
+                t.hurt(player.damageSources().playerAttack(player), DAMAGE);
+                UltimateGaugeEvents.setUltimateDamage(false);
             }
-            Vec3 closest = start.add(look.scale(proj));        // 광선 위 가장 가까운 점
-            if (closest.distanceTo(c) <= WIDTH + t.getBbWidth() / 2.0) {
-                // 빔에 닿아 있는 동안 발광 (매 틱 갱신 → 벗어나면 곧 꺼짐)
-                t.addEffect(new MobEffectInstance(MobEffects.GLOWING, 15, 0, false, false));
-                // 데미지는 0.5초마다만 (무적시간 단축 이후 매 틱 타격이 다 들어가 갈리는 것 방지)
-                if (level.getGameTime() % HIT_INTERVAL_TICKS == 0) {
-                    UltimateGaugeEvents.setUltimateDamage(true);   // 궁극기 데미지 → 시전자 게이지 충전 없음
-                    t.hurt(player.damageSources().playerAttack(player), DAMAGE);
-                    UltimateGaugeEvents.setUltimateDamage(false);
-                }
-            }
-        }
-
-        // 빔 주변 빨간 파티클 (동적 연출 — 빔 본체는 LaserBeamRenderer가 모델로 그림)
-        for (double d = 0.5; d < len; d += 1.5) {
-            Vec3 p = start.add(look.scale(d));
-            level.sendParticles(DustParticleOptions.REDSTONE,
-                    p.x, p.y, p.z, 2, 0.4, 0.4, 0.5, 0.0);
         }
     }
 }

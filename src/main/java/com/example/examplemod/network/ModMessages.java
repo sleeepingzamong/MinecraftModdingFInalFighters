@@ -236,6 +236,21 @@ public class ModMessages {
                 NoticeS2CPacket::new,
                 NoticeS2CPacket::handle
         );
+
+        INSTANCE.registerMessage(
+                packetId++,
+                SwingFxC2SPacket.class,
+                SwingFxC2SPacket::encode,
+                SwingFxC2SPacket::new,
+                SwingFxC2SPacket::handle
+        );
+    }
+
+    // 한 지점 근처(반경 radius칸)의 모든 클라이언트에게 — 순간이동 도착지처럼 아직 추적 목록이 안 바뀐 자리의 연출용
+    public static void sendToNear(Object message, net.minecraft.server.level.ServerLevel level,
+                                  double x, double y, double z, double radius) {
+        INSTANCE.send(PacketDistributor.NEAR.with(() ->
+                new PacketDistributor.TargetPoint(x, y, z, radius, level.dimension())), message);
     }
 
     // 이 엔티티를 보고 있는 다른 클라이언트에게만 (본인 제외 — 본인 화면은 이미 직접 그리고 있을 때)

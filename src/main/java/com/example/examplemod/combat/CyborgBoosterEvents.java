@@ -46,6 +46,10 @@ public class CyborgBoosterEvents {
         DIRECTION.put(player.getUUID(), dir);
         player.setDeltaMovement(dir.scale(DASH_SPEED).add(0, 0.1, 0));
         player.hurtMarked = true;
+        // 등 뒤 청록 불꽃 꼬리 켜기 (클라 ClientMotionTrails가 끊김 없는 띠로 그림 — 예전 서버 파티클 6번은 점선처럼 보였음)
+        com.example.examplemod.network.ModMessages.sendToTrackingAndSelf(
+                new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.BOOSTER,
+                        player.getId(), player.getX(), player.getY(), player.getZ(), dir.x, 0, dir.z, DASH_TICKS, 1), player);
         // 부스터 점화 (Z 사운드 슬롯이 무음이라 임시 바닐라 소리 — 슬롯에 소리를 넣으면 이 두 줄은 제거)
         level.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 1.0F, 0.7F);
@@ -61,14 +65,19 @@ public class CyborgBoosterEvents {
             return;
         }
         Vec3 dir = DIRECTION.get(id);
-        if (left <= 0 || dir == null || !player.isAlive() || StunManager.isStunned(player) || player.horizontalCollision) {
-            stop(player, false);
+        if (dir != null && player.isAlive() && !StunManager.isStunned(player) && player.horizontalCollision) {
+            stop(player, END_WALL);    // 벽에 박음 → 벽에 불꽃 + "쾅"
             return;
         }
-        // 등 뒤로 부스터 분사 (청록 전기 불꽃 + 연기)
-        double bx = player.getX() - dir.x * 0.6, bz = player.getZ() - dir.z * 0.6;
-        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, bx, player.getY() + 1.1, bz, 6, 0.15, 0.25, 0.15, 0.05);
-        level.sendParticles(ParticleTypes.SMOKE, bx, player.getY() + 0.9, bz, 3, 0.1, 0.15, 0.1, 0.01);
+        if (left <= 0 && dir != null && player.isAlive() && !StunManager.isStunned(player)) {
+            stop(player, END_MISS);    // 아무도 못 맞히고 끝 → 부스터 꺼지며 연기 + "피식"
+            return;
+        }
+        if (left <= 0 || dir == null || !player.isAlive() || StunManager.isStunned(player)) {
+            stop(player, END_QUIET);   // 스턴·사망 → 꼬리만 사라짐
+            return;
+        }
+        // (부스터 분사는 클라가 그림 — 서버 파티클 없음)
 
         // 앞쪽에서 가장 가까운 적 하나와 충돌
         LivingEntity hit = null;
@@ -96,7 +105,7 @@ public class CyborgBoosterEvents {
                     SoundEvents.IRON_GOLEM_ATTACK, SoundSource.PLAYERS, 1.0F, 0.9F);
             level.playSound(null, hit.getX(), hit.getY(), hit.getZ(),
                     SoundEvents.PLAYER_ATTACK_KNOCKBACK, SoundSource.PLAYERS, 1.0F, 0.8F);
-            stop(player, true);
+            stop(player, END_HIT);
             return;
         }
         player.setDeltaMovement(dir.x * DASH_SPEED, player.getDeltaMovement().y, dir.z * DASH_SPEED);
@@ -104,18 +113,43 @@ public class CyborgBoosterEvents {
         DASHING.put(id, left - 1);
     }
 
-    private static void stop(ServerPlayer player, boolean collided) {
-        DASHING.remove(player.getUUID());
-        DIRECTION.remove(player.getUUID());
-        if (collided) {
+    // 끝난 이유 — FxS2CPacket.BOOSTER의 seed로 보낼 땐 명중(END_HIT)도 0(꼬리만 사라짐)으로 바꿔 보냄 (1은 "시작")
+    private static final int END_QUIET = 0, END_HIT = 4, END_MISS = 2, END_WALL = 3;
+
+    private static void stop(ServerPlayer player, int reason) {
+        boolean wasDashing = DASHING.remove(player.getUUID()) != null;
+        Vec3 dir = DIRECTION.remove(player.getUUID());
+        if (reason == END_HIT || reason == END_WALL) {
             player.setDeltaMovement(player.getDeltaMovement().scale(0.2));   // 박고 나면 그 자리에 멈춤
             player.hurtMarked = true;
+        }
+        if (wasDashing) {
+            endFx(player, dir == null ? Vec3.ZERO : dir, reason);
+        }
+    }
+
+    // 꼬리 끄기 + 끝 연출 (빗나감: 연기 피식 / 벽: 벽에 불꽃 쾅)
+    private static void endFx(ServerPlayer player, Vec3 dir, int reason) {
+        double x = player.getX(), y = player.getY(), z = player.getZ();
+        if (reason == END_WALL) {
+            x += dir.x * (player.getBbWidth() / 2 + 0.1);   // 몸 앞쪽 벽면 근처
+            z += dir.z * (player.getBbWidth() / 2 + 0.1);
+            y += 1.0;
+        }
+        com.example.examplemod.network.ModMessages.sendToTrackingAndSelf(
+                new com.example.examplemod.network.FxS2CPacket(com.example.examplemod.network.FxS2CPacket.BOOSTER,
+                        player.getId(), x, y, z, dir.x, 0, dir.z, 0, reason == END_HIT ? 0 : reason), player);
+        if (reason == END_MISS) {
+            player.level().playSound(null, player.getX(), player.getY() + 1.0, player.getZ(),
+                    com.example.examplemod.registry.ModSounds.BOOSTER_FIZZLE.get(), SoundSource.PLAYERS, 1.0F, 1.0F);
+        } else if (reason == END_WALL) {
+            player.level().playSound(null, x, y, z,
+                    com.example.examplemod.registry.ModSounds.BOOSTER_CRASH.get(), SoundSource.PLAYERS, 1.4F, 1.0F);
         }
     }
 
     public static void clear(ServerPlayer player) {
-        DASHING.remove(player.getUUID());
-        DIRECTION.remove(player.getUUID());
+        stop(player, END_QUIET);
     }
 
     // 돌진 중 받는 피해 감소

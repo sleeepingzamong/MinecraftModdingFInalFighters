@@ -86,6 +86,21 @@ public class ClientSkillFx {
     private record Ring(Vec3 center, Vec3 normal, float r, float g, float b, double r0, double r1, int start, int life) {
     }
 
+    // ===== 사이보그 레이저 (빔 닻 엔티티마다 상태: 소리·마지막 빔 선) =====
+    static final class Laser {
+        final com.example.examplemod.entity.LaserBeamEntity entity;
+        LaserSound loop, impact;
+        Vec3 start = Vec3.ZERO, tip = Vec3.ZERO;
+        boolean reached;
+
+        Laser(com.example.examplemod.entity.LaserBeamEntity entity) {
+            this.entity = entity;
+        }
+    }
+
+    private static final Map<Integer, Laser> LASERS = new HashMap<>();        // 빔 엔티티 id → 상태
+    private static final Map<Integer, Timed> LASER_FADES = new HashMap<>();   // 사이보그 id → 꺼지는 연출
+
     private static final List<TpLines> TP_LINES = new ArrayList<>();
     private static final List<Slash> SLASHES = new ArrayList<>();
     private static final List<Staff> STAFFS = new ArrayList<>();
@@ -126,6 +141,11 @@ public class ClientSkillFx {
             case FxS2CPacket.CYBORG_BATTERY -> BATTERIES.put(p.entityId, new Timed(ticks, Math.max(1, p.duration)));
             case FxS2CPacket.MONKEY_HALO -> HALOS.put(p.entityId, new Timed(ticks, Math.max(1, p.duration)));
             case FxS2CPacket.CHARGE -> ClientChargeStates.applyRemote(p.entityId, p.seed);
+            case FxS2CPacket.LASER_END -> LASER_FADES.put(p.entityId, new Timed(ticks, Math.max(1, p.duration)));
+            // 연출 3차 (2026-11-15): 궤적은 ClientMotionTrails, 착탄·타격은 ClientImpactFx
+            case FxS2CPacket.DOJUK_DASH, FxS2CPacket.BOOSTER -> ClientMotionTrails.handle(p);
+            case FxS2CPacket.BULLET_HIT, FxS2CPacket.BUDDHA, FxS2CPacket.CLONE_SPAWN, FxS2CPacket.SWORD_ARC,
+                 FxS2CPacket.HACKER_GRID, FxS2CPacket.HIT_FX -> ClientImpactFx.handle(p);
             default -> {
             }
         }
@@ -170,6 +190,74 @@ public class ClientSkillFx {
         RINGS.removeIf(e -> ticks - e.start > e.life);
         BATTERIES.values().removeIf(e -> ticks - e.start > e.duration + 8);
         HALOS.values().removeIf(e -> ticks - e.start > e.duration + 6);
+        LASER_FADES.values().removeIf(e -> ticks - e.start > e.duration);
+        tickLasers(mc);
+    }
+
+    // 레이저: 빔 엔티티를 찾아 상태 갱신 + 착탄·맞은 대상 불꽃 + 반복음 켜기
+    private static void tickLasers(Minecraft mc) {
+        java.util.Set<Integer> alive = new java.util.HashSet<>();
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (!(e instanceof com.example.examplemod.entity.LaserBeamEntity beamEntity)) {
+                continue;
+            }
+            net.minecraft.world.entity.player.Player owner = beamEntity.getOwnerUUID()
+                    .map(mc.level::getPlayerByUUID).orElse(null);
+            if (owner == null) {
+                continue;
+            }
+            alive.add(e.getId());
+            Laser laser = LASERS.computeIfAbsent(e.getId(), id -> new Laser(beamEntity));
+            com.example.examplemod.combat.LaserGeometry.Beam beam = com.example.examplemod.combat.LaserGeometry.compute(
+                    mc.level, owner, owner.getEyePosition(), owner.getLookAngle());
+            double len = beam.grownLength(beamEntity.tickCount);
+            laser.start = beam.start();
+            laser.tip = beam.start().add(beam.dir().scale(len));
+            laser.reached = len >= beam.length() - 0.01;
+            if (laser.loop == null) {
+                laser.loop = new LaserSound(LaserSound.Kind.LOOP, e.getId(), laser.start);
+                mc.getSoundManager().play(laser.loop);
+            }
+            if (laser.impact == null && laser.reached) {
+                laser.impact = new LaserSound(LaserSound.Kind.IMPACT, e.getId(), laser.tip);
+                mc.getSoundManager().play(laser.impact);
+            }
+            // 착탄 지점 불꽃 (벽이든 허공 끝이든) + 벽이면 가끔 연기
+            if (laser.reached) {
+                for (int i = 0; i < 2; i++) {
+                    Vec3 v = beam.dir().scale(-0.12).add((SHAKE_RANDOM.nextDouble() - 0.5) * 0.3,
+                            SHAKE_RANDOM.nextDouble() * 0.2, (SHAKE_RANDOM.nextDouble() - 0.5) * 0.3);
+                    spark(laser.tip.x, laser.tip.y, laser.tip.z, v.x, v.y, v.z, 1.0F, 0.35F + SHAKE_RANDOM.nextFloat() * 0.3F, 0.12F, 8);
+                }
+                if (beam.hitBlock() && ticks % 3 == 0) {
+                    mc.level.addParticle(net.minecraft.core.particles.ParticleTypes.SMOKE,
+                            laser.tip.x, laser.tip.y, laser.tip.z, 0.0, 0.03, 0.0);
+                }
+            }
+            // 빔에 닿은 대상 몸에 불꽃 (예전 하얀 발광 테두리는 벽 너머로도 보여서 뺌)
+            net.minecraft.world.phys.AABB area = new net.minecraft.world.phys.AABB(laser.start, laser.tip)
+                    .inflate(com.example.examplemod.combat.LaserGeometry.RADIUS + 1.0);
+            for (LivingEntity target : mc.level.getEntitiesOfClass(LivingEntity.class, area,
+                    t -> t != owner && t.isAlive() && !t.isSpectator())) {
+                Vec3 hit = com.example.examplemod.combat.LaserGeometry.touchPoint(beam, len, target.getBoundingBox());
+                if (hit != null) {
+                    for (int i = 0; i < 3; i++) {
+                        spark(hit.x, hit.y, hit.z, (SHAKE_RANDOM.nextDouble() - 0.5) * 0.35, SHAKE_RANDOM.nextDouble() * 0.25,
+                                (SHAKE_RANDOM.nextDouble() - 0.5) * 0.35, 1.0F, 0.45F + SHAKE_RANDOM.nextFloat() * 0.3F, 0.15F, 7);
+                    }
+                }
+            }
+        }
+        LASERS.keySet().removeIf(id -> !alive.contains(id));   // 빔이 사라지면 소리는 LaserSound가 알아서 꺼짐
+    }
+
+    // LaserSound가 매 틱 물음: 그 빔의 소리 위치 (반복음 = 가슴 코어, 착탄음 = 빔 끝). 빔이 없으면 null
+    static Vec3 laserSoundPos(int beamId, boolean impact) {
+        Laser laser = LASERS.get(beamId);
+        if (laser == null) {
+            return null;
+        }
+        return impact ? (laser.reached ? laser.tip : null) : laser.start;
     }
 
     @SubscribeEvent
@@ -186,6 +274,8 @@ public class ClientSkillFx {
         RINGS.clear();
         BATTERIES.clear();
         HALOS.clear();
+        LASERS.clear();
+        LASER_FADES.clear();
         shakeTicks = 0;
     }
 
@@ -208,7 +298,7 @@ public class ClientSkillFx {
             return;
         }
         if (TP_LINES.isEmpty() && SLASHES.isEmpty() && STAFFS.isEmpty() && CRACKS.isEmpty() && RINGS.isEmpty()
-                && BATTERIES.isEmpty() && HALOS.isEmpty()) {
+                && BATTERIES.isEmpty() && HALOS.isEmpty() && LASERS.isEmpty() && LASER_FADES.isEmpty()) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -219,6 +309,7 @@ public class ClientSkillFx {
         PoseStack ps = event.getPoseStack();
         FxDraw.begin(ps, event.getCamera().getPosition());
         MultiBufferSource.BufferSource buffer = mc.renderBuffers().bufferSource();
+        List<LaserDraw> lasers = collectLasers(mc, pt);
 
         // 1) 단단한 막대 (여의봉)
         if (!STAFFS.isEmpty()) {
@@ -229,8 +320,8 @@ public class ClientSkillFx {
             buffer.endBatch(ModRenderTypes.FX_SOLID);
         }
 
-        // 2) 어두운 반투명 (도적 가로선 중 어두운 것, 기습 베기 바깥 그림자, 균열의 갈라진 틈)
-        if (!TP_LINES.isEmpty() || !SLASHES.isEmpty() || !CRACKS.isEmpty()) {
+        // 2) 어두운 반투명 (도적 가로선 중 어두운 것, 기습 베기 바깥 그림자, 균열의 갈라진 틈, 레이저 그을음)
+        if (!TP_LINES.isEmpty() || !SLASHES.isEmpty() || !CRACKS.isEmpty() || !lasers.isEmpty()) {
             VertexConsumer vc = buffer.getBuffer(ModRenderTypes.FX_TINT);
             for (TpLines l : TP_LINES) {
                 drawTpLines(vc, l, pt, false);
@@ -240,6 +331,9 @@ public class ClientSkillFx {
             }
             for (Crack c : CRACKS) {
                 drawCrackGap(vc, c, pt);
+            }
+            for (LaserDraw l : lasers) {
+                drawLaserScorch(vc, l);
             }
             buffer.endBatch(ModRenderTypes.FX_TINT);
         }
@@ -258,6 +352,9 @@ public class ClientSkillFx {
             }
             for (Crack c : CRACKS) {
                 drawCrack(vc, c, pt);
+            }
+            for (LaserDraw l : lasers) {
+                drawLaserBeam(vc, l);
             }
             for (Ring r : RINGS) {
                 float age = ticks - r.start + pt;
@@ -645,6 +742,111 @@ public class ClientSkillFx {
             FxDraw.texQuad(vc, bottom.subtract(hs), bottom.add(hs), pivot.add(hs), pivot.subtract(hs),
                     0F, 0F, 1F, 1F, pulse, alpha);
         }
+    }
+
+    // ===== 사이보그 레이저: 빨간 에너지 빔 =====
+    // 굵기 = 판정 굵기(0.75칸) — 바깥 빨간 빛이 판정과 정확히 같은 폭. 안쪽 주황빛 + 흰 심, 빛 줄무늬가 앞으로 흐름.
+    // 가슴 코어 섬광, 끝에 닿으면 착탄 빛 + (벽이면) 그을음. 끝날 때 0.3초 동안 가늘어지며 꺼짐
+    private record LaserDraw(com.example.examplemod.combat.LaserGeometry.Beam beam, double len, float age,
+                             float widthMul, float alphaMul, boolean firstPerson) {
+        boolean reached() {
+            return len >= beam.length() - 0.01;
+        }
+    }
+
+    private static List<LaserDraw> collectLasers(Minecraft mc, float pt) {
+        List<LaserDraw> out = new ArrayList<>();
+        java.util.Set<Integer> firingOwners = new java.util.HashSet<>();
+        for (Laser laser : LASERS.values()) {
+            net.minecraft.world.entity.player.Player owner = laser.entity.getOwnerUUID()
+                    .map(mc.level::getPlayerByUUID).orElse(null);
+            if (owner == null) {
+                continue;
+            }
+            firingOwners.add(owner.getId());
+            float age = laser.entity.tickCount + pt;
+            var beam = com.example.examplemod.combat.LaserGeometry.compute(mc.level, owner,
+                    owner.getEyePosition(pt), owner.getViewVector(pt));
+            out.add(new LaserDraw(beam, beam.grownLength(age), age, 1F, 1F, isFirstPersonOwner(mc, owner)));
+        }
+        for (Map.Entry<Integer, Timed> e : LASER_FADES.entrySet()) {
+            if (firingOwners.contains(e.getKey()) || !(mc.level.getEntity(e.getKey()) instanceof
+                    net.minecraft.world.entity.player.Player owner)) {
+                continue;
+            }
+            float t = Mth.clamp((ticks - e.getValue().start + pt) / e.getValue().duration, 0F, 1F);
+            if (t >= 1F) {
+                continue;
+            }
+            var beam = com.example.examplemod.combat.LaserGeometry.compute(mc.level, owner,
+                    owner.getEyePosition(pt), owner.getViewVector(pt));
+            out.add(new LaserDraw(beam, beam.length(), 100F + ticks + pt, (float) Math.pow(1F - t, 1.5), 1F - t,
+                    isFirstPersonOwner(mc, owner)));
+        }
+        return out;
+    }
+
+    // 쏘는 사람 본인이 1인칭으로 보고 있는지 (가슴 앞 빔이 화면 아래를 크게 가리므로 그 부분을 흐리게)
+    private static boolean isFirstPersonOwner(Minecraft mc, Entity owner) {
+        return owner == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson();
+    }
+
+    private static void drawLaserBeam(VertexConsumer vc, LaserDraw l) {
+        if (l.len < 0.05) {
+            return;
+        }
+        var b = l.beam;
+        float age = l.age;
+        double width = com.example.examplemod.combat.LaserGeometry.WIDTH;
+        double s = width / 0.75;   // 처음 디자인(굵기 0.75) 대비 배율 — 안쪽 빛·심·섬광도 같은 비율로
+        float flick = (0.94F + 0.06F * Mth.sin(age * 2.3F)) * l.widthMul;
+        float a = l.alphaMul;
+        // 몸통: 2칸씩 끊어 그림 (가까운 곳도 카메라를 정확히 향하게)
+        int segs = Math.max(1, (int) Math.ceil(l.len / 2.0));
+        for (int i = 0; i < segs; i++) {
+            double d0 = l.len * i / segs, d1 = l.len * (i + 1) / segs;
+            Vec3 p0 = b.start().add(b.dir().scale(d0)), p1 = b.start().add(b.dir().scale(d1));
+            float f0 = nearFade(l, d0) * a, f1 = nearFade(l, d1) * a;
+            FxDraw.ribbon(vc, p0, p1, width * flick, width * flick, 0.95F, 0.07F, 0.04F, 0.5F * f0, 0.5F * f1);   // 바깥 빨간 빛 = 판정 굵기
+            FxDraw.ribbon(vc, p0, p1, 0.42 * s * flick, 0.42 * s * flick, 1.0F, 0.28F, 0.12F, 0.75F * f0, 0.75F * f1);
+            FxDraw.ribbon(vc, p0, p1, 0.13 * s * flick, 0.13 * s * flick, 1.0F, 0.9F, 0.85F, 0.95F * f0, 0.95F * f1);   // 흰 심
+        }
+        // 앞으로 흐르는 빛 줄무늬
+        double spacing = 1.3 * s, flow = (age * 0.85 * s) % spacing;
+        for (double d = flow; d < l.len; d += spacing) {
+            Vec3 p0 = b.start().add(b.dir().scale(d));
+            Vec3 p1 = b.start().add(b.dir().scale(Math.min(l.len, d + 0.55 * s)));
+            FxDraw.ribbon(vc, p0, p1, 0.5 * s * flick, 1.0F, 0.62F, 0.48F, 0.35F * a * nearFade(l, d));
+        }
+        // 가슴 코어 섬광 (본인 1인칭에선 눈앞을 가리지 않게 작고 흐리게)
+        float pulse = 0.85F + 0.15F * Mth.sin(age * 1.7F);
+        double flare = l.firstPerson ? 0.35 : 1.0;
+        Vec3 toCam = FxDraw.camera().subtract(b.start());
+        FxDraw.disk(vc, b.start(), toCam, 0.45 * s * flare * pulse * l.widthMul, 20, 1.0F, 0.32F, 0.18F, 0.9F * a * (float) flare);
+        FxDraw.disk(vc, b.start(), toCam, 0.18 * s * flare * l.widthMul, 16, 1.0F, 0.92F, 0.88F, 0.95F * a * (float) flare);
+        // 끝에 닿았으면 착탄 빛
+        if (l.reached()) {
+            Vec3 tip = b.tip();
+            Vec3 tc = FxDraw.camera().subtract(tip);
+            FxDraw.disk(vc, tip, tc, 0.6 * s * pulse * l.widthMul, 22, 1.0F, 0.3F, 0.12F, 0.85F * a);
+            FxDraw.disk(vc, tip, tc, 0.24 * s * l.widthMul, 16, 1.0F, 0.9F, 0.8F, 0.95F * a);
+        }
+    }
+
+    // 본인 1인칭: 가슴에서 3칸까지는 투명 → 점점 진하게 (굵은 빔이 화면 아래를 통째로 덮지 않게). 남이 볼 땐 1
+    private static float nearFade(LaserDraw l, double dist) {
+        return l.firstPerson ? (float) Mth.clamp(dist / 3.0, 0.0, 1.0) : 1F;
+    }
+
+    // 벽에 닿은 자리 그을음 (벽면에 붙은 어두운 원)
+    private static void drawLaserScorch(VertexConsumer vc, LaserDraw l) {
+        if (!l.beam.hitBlock() || !l.reached() || l.beam.face() == null) {
+            return;
+        }
+        Vec3 normal = Vec3.atLowerCornerOf(l.beam.face().getNormal());
+        Vec3 c = l.beam.tip().add(normal.scale(0.02));
+        double s = com.example.examplemod.combat.LaserGeometry.WIDTH / 0.75;
+        FxDraw.disk(vc, c, normal, 0.45 * s, 20, 0.08F, 0.04F, 0.03F, 0.7F * l.alphaMul);
     }
 
     private static float easeOutBack(float t) {

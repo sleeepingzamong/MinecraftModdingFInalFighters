@@ -147,9 +147,43 @@ public class CloneEntity extends PathfinderMob {
     public void tick() {
         super.tick();
         // tickCount는 Entity의 public int. 서버에서만 타이머를 돌린다.
-        if (!this.level().isClientSide && this.tickCount >= LIFETIME_TICKS) {
-            this.discard();
+        // 시간이 다 되면 바로 지우지 않고 체력 0 → 아래 tickDeath의 "지직거리다 부서짐" 연출을 거쳐 사라짐 (죽어도 같은 연출)
+        if (!this.level().isClientSide && this.tickCount >= LIFETIME_TICKS && !this.isDeadOrDying()) {
+            this.setHealth(0.0F);
         }
+    }
+
+    // ===== 소멸 연출 (2026-11-15) =====
+    // 바닐라 죽음(옆으로 쓰러짐 + 하얀 연기) 대신: 0.35초 동안 몸이 청록·흰빛으로 가로로 지직거리다(CloneRenderer)
+    // 청록 픽셀 조각으로 부서짐(ClientImpactFx) + "치지직-뚝"
+    public static final int GLITCH_TICKS = 7;
+    private int glitchTicks = 0;   // 클라 전용: 소멸 연출이 진행된 틱
+
+    public int getGlitchTicks() {
+        return this.glitchTicks;
+    }
+
+    @Override
+    protected void tickDeath() {
+        if (this.level().isClientSide()) {
+            this.glitchTicks++;   // deathTime을 안 올리므로 쓰러지는 회전·빨간 피격색이 안 생김
+            return;
+        }
+        this.deathTime++;
+        if (this.deathTime == 1) {
+            this.level().playSound(null, this.getX(), this.getY() + 1.0, this.getZ(),
+                    com.example.examplemod.registry.ModSounds.CLONE_GLITCH.get(),
+                    net.minecraft.sounds.SoundSource.PLAYERS, 1.2F, 1.0F);
+        }
+        if (this.deathTime >= GLITCH_TICKS && !this.isRemoved()) {
+            this.remove(RemovalReason.KILLED);
+        }
+    }
+
+    // 바닐라 죽는 소리 대신 위의 "치지직"만
+    @Override
+    protected net.minecraft.sounds.SoundEvent getDeathSound() {
+        return null;
     }
 
     // 타이머가 제거를 담당하므로 바닐라 거리-기반 디스폰은 끈다.

@@ -67,6 +67,12 @@ public class CyborgSkills implements CharacterSkills {
 
         level.addFreshEntity(clone);
 
+        // 소환 연출: 발끝→머리로 청록 스캔선이 훑으며 홀로그램이 실체가 됨 (클라 ClientImpactFx + CloneRenderer) + "삐빅-위잉"
+        com.example.examplemod.network.ModMessages.sendToTrackingAndSelf(
+                com.example.examplemod.network.FxS2CPacket.onEntity(
+                        com.example.examplemod.network.FxS2CPacket.CLONE_SPAWN, clone.getId(), 0, 0), player);
+        level.playSound(null, pos.x, pos.y + 1.0, pos.z, ModSounds.CLONE_SPAWN.get(), SoundSource.PLAYERS, 1.0F, 1.0F);
+
         // player.sendSystemMessage(Component.literal("사이보그 스킬 2 - 분신 소환! 차징: " + chargeTick + "틱"));
     }
 
@@ -77,27 +83,24 @@ public class CyborgSkills implements CharacterSkills {
             return;
         }
 
-        // 접속한 모든 플레이어에게 각자 위치에서 재생 → 거리 무관하게 다 들림
-        long seed = level.getRandom().nextLong();
-        for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
-            p.connection.send(new ClientboundSoundPacket(
-                    Holder.direct(ModSounds.LASER_CHARGE.get()), SoundSource.PLAYERS,
-                    p.getX(), p.getY(), p.getZ(), 1.0F, 1.0F, seed));
-        }
+        // 충전음: 사이보그 위치에서 48칸까지 (예전엔 모두가 각자 자기 자리에서 들어서 어느 쪽인지 몰랐음)
+        level.playSound(null, player.getX(), player.getY() + 1.2, player.getZ(),
+                ModSounds.LASER_CHARGE.get(), SoundSource.PLAYERS, 3.0F, 1.0F);
 
         // 2초(40틱) 충전 후 3초(60틱) 레이저
+        int chargeTicks = LaserGeometry.CHARGE_TICKS, fireTicks = LaserGeometry.FIRE_TICKS;
         player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA).ifPresent(data -> {
-            data.setLaserChargeTicks(40);
-            data.setLaserTicksLeft(60);
+            data.setLaserChargeTicks(chargeTicks);
+            data.setLaserTicksLeft(fireTicks);
         });
 
         // 시전자 클라에 반동 연출 시작 알림 (충전 40틱 + 발사 60틱)
         com.example.examplemod.network.ModMessages.sendToPlayer(
-                new com.example.examplemod.network.LaserStateS2CPacket(40, 60), player);
+                new com.example.examplemod.network.LaserStateS2CPacket(chargeTicks, fireTicks), player);
 
         // 머리 위 충전 배터리 (모두에게 — 2초 동안 칸이 하나씩 차고 가득 차면 발사)
         com.example.examplemod.network.ModMessages.sendToTrackingAndSelf(
                 com.example.examplemod.network.FxS2CPacket.onEntity(
-                        com.example.examplemod.network.FxS2CPacket.CYBORG_BATTERY, player.getId(), 40, 0), player);
+                        com.example.examplemod.network.FxS2CPacket.CYBORG_BATTERY, player.getId(), chargeTicks, 0), player);
     }
 }
