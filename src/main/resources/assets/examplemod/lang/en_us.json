@@ -31,6 +31,7 @@
   "item.examplemod.blackjack": "블랙잭",
   "entity.examplemod.training_dummy": "훈련용 좀비",
   "entity.examplemod.clone": "클론",
+  "entity.examplemod.blessing": "Blessing",
 
   "effect.examplemod.stunned": "Stunned",
   "effect.examplemod.frenzy": "Blood Frenzy",
@@ -52,5 +53,6 @@
   "key.examplemod.ultimate": "궁극기",
   "key.examplemod.dash": "대쉬",
   "key.examplemod.guard": "방어",
-  "key.examplemod.character_select": "Character Select"
+  "key.examplemod.character_select": "Character Select",
+  "key.examplemod.character_help": "Character Help (hold)"
 }

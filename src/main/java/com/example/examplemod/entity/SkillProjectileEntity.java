@@ -285,8 +285,13 @@ public void tick() {
     }
 
     // 히트박스에 닿는 적 직접 판정 (직선 판정만으론 큰 박스가 반영 안 됨)
-    for (Entity e : this.level().getEntities(this, this.getBoundingBox(), this::canHitEntity)) {
-        if (e instanceof LivingEntity) {
+    // 2026-11-21: 모델 중심 기준 원기둥 + 지난 틱→이번 틱 사이를 촘촘히 훑음 → 쏘는 방향과 무관, 빠른 탄도 사이를 안 건너뜀
+    double[] shape = this.hitShape();
+    Vec3 from = new Vec3(this.xo, this.yo, this.zo);
+    Vec3 to = this.position();
+    AABB search = new AABB(from, to).inflate(shape[0] + 0.5, Math.max(-shape[1], shape[2]) + 0.5, shape[0] + 0.5);
+    for (Entity e : this.level().getEntities(this, search, this::canHitEntity)) {
+        if (e instanceof LivingEntity && sweptTouches(e.getBoundingBox(), from, to, shape)) {
             this.recordDojukMark(e);
             this.impactFxEntity(e);   // 총알 불꽃·부처 충격파 (데미지 전에 — 헤드샷 판정 위치가 그대로일 때)
             boolean ultDamage = this.sourceSlot == SkillType.ULTIMATE;   // 궁극기 투사체는 시전자 게이지 충전 없음
@@ -387,30 +392,43 @@ public void tick() {
     private void sendFx(com.example.examplemod.network.FxS2CPacket packet) {
         com.example.examplemod.network.ModMessages.sendToTracking(packet, this);
     }
-    @Override
-protected AABB makeBoundingBox() {
-    AABB base = super.makeBoundingBox();   // 균일 배율(setHitboxScale) 적용된 박스
-    Vec3 c = base.getCenter();
-
-    // ↓↓↓ 축별 배율 — 이 숫자만 조절하면 됨
-    double mulX = 1.0D;
-    double mulY = 2.0D;
-    double mulZ = 1.8D;
-    // 해머 투척만 판정 보정: 가로 +0.15, 세로 +3.0 (다른 투사체엔 영향 없음)
-    if (this.getItem().is(ModItems.HAMMER_THROWN.get())) {
-        mulX += 0.15D;
-        mulZ += 0.15D;
-        mulY += 3.0D;
+    // ===== 판정 모양 (2026-11-21 "보이는 것과 판정 일치") =====
+    // 예전: 월드축 상자 X×1·Z×1.8 + 아래로 0.5·남쪽으로 0.3 밀기 → 쏘는 방향마다 폭이 달랐고(부처 남북 2.5칸/동서 4.5칸),
+    //       모델보다 아래에 있어서 머리 위로 지나가도 맞았음.
+    // 지금: 모델이 그려지는 엔티티 위치를 중심으로 수평 반지름 R의 원기둥, 위아래 [lo, hi] — {R, lo, hi}
+    private double[] hitShape() {
+        if (this.getItem().is(ModItems.BUDDA.get())) {
+            return new double[]{1.85, -1.25, 3.5};   // budda.json 바닥 표시 ×4 → 폭 3.75칸, 높이 중심 아래 1.25~위 3.5
+        }
+        if (this.getItem().is(ModItems.HAMMER_THROWN.get())) {
+            return new double[]{0.6, -1.0, 1.0};     // 손잡이를 축으로 도는 망치 — 머리 위 1칸 넘게 지나가면 안 맞음
+        }
+        double s = this.entityData.get(DATA_HITBOX_SCALE);
+        return new double[]{0.35 * s, -0.35 * s, 0.35 * s};   // 총알·단검·카드·깃털: 작은 모델 + 조금 넉넉하게
     }
-    // ↑↑↑
 
-    double hx = base.getXsize() / 2.0D * mulX;
-    double hy = base.getYsize() / 2.0D * mulY;
-    double hz = base.getZsize() / 2.0D * mulZ;
+    // 지난 위치→지금 위치 사이를 0.4칸 간격으로 훑으며 원기둥이 몸 상자에 닿는지
+    private static boolean sweptTouches(AABB box, Vec3 from, Vec3 to, double[] shape) {
+        double len = from.distanceTo(to);
+        int steps = Math.max(1, (int) Math.ceil(len / 0.4));
+        for (int i = 0; i <= steps; i++) {
+            Vec3 c = from.lerp(to, (double) i / steps);
+            double dx = Math.max(Math.max(box.minX - c.x, 0), c.x - box.maxX);
+            double dz = Math.max(Math.max(box.minZ - c.z, 0), c.z - box.maxZ);
+            if (dx * dx + dz * dz <= shape[0] * shape[0] && box.maxY >= c.y + shape[1] && box.minY <= c.y + shape[2]) {
+                return true;
+            }
+        }
+        return false;
+    }
 
-    AABB scaled = new AABB(c.x - hx, c.y - hy, c.z - hz, c.x + hx, c.y + hy, c.z + hz);
-    return scaled.move(0.0D, -0.5D, 0.3D);   // 오프셋 (지금 쓰던 값 유지)
-}
+    // 엔티티 상자도 같은 모양(을 감싸는 상자)으로 — 화면 밖 판정(그리기 생략)·주인 몸에서 빠져나갔는지 판단이 모델과 맞게
+    @Override
+    protected AABB makeBoundingBox() {
+        double[] s = this.hitShape();
+        return new AABB(this.getX() - s[0], this.getY() + s[1], this.getZ() - s[0],
+                this.getX() + s[0], this.getY() + s[2], this.getZ() + s[0]);
+    }
 
     // 같은 팀(스코어보드)은 명중 대상에서 제외 — 아군은 투사체가 그냥 통과 (스턴·표식·데미지 전부 안 붙음)
     @Override

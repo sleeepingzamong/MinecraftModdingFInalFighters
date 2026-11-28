@@ -127,6 +127,13 @@ public class DojukSkills implements CharacterSkills {
         } else {
             // 표창: knife 모델 투사체 (데미지 2, 사거리 15)
             CommonCombatActions.fireProjectile(player, 15, new ItemStack(ModItems.KNIFE.get()), 2.0F);
+            // 던지는 소리 = 불사조 Z 소리 (2026-11-22 사용자 지정). X 슬롯(dojuk_x)은 무음 그대로 —
+            // 슬롯은 돌진 시작·취소 재입력 때도 울려서, 던질 때만 나게 여기서 직접 재생
+            var throwSound = com.example.examplemod.registry.ModSounds.SKILL_SOUNDS.get("phoenix_z");
+            if (throwSound != null) {
+                level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                        throwSound.get(), net.minecraft.sounds.SoundSource.PLAYERS, 1.0F, 1.0F);
+            }
 
             // 표창에만 1초 쿨타임 (CharacterStats는 0으로 두고 여기서 직접 —
             // 돌진 시작·취소 재입력이 쿨에 막히지 않게 하기 위함)

@@ -47,6 +47,7 @@ public class ClientModEvents {
         event.register(ModKeyMappings.ULTIMATE_KEY);
         event.register(ModKeyMappings.DASH_KEY);
         event.register(ModKeyMappings.GUARD_KEY);
+        event.register(ModKeyMappings.CHARACTER_HELP_KEY);
     }
 
     private static final ResourceLocation LOW_HEALTH_VIGNETTE =
@@ -57,6 +58,7 @@ public class ClientModEvents {
     @SubscribeEvent
     public static void registerOverlays(RegisterGuiOverlaysEvent event) {
         event.registerAboveAll("combat_hud", CombatHudOverlay.HUD);
+        event.registerAboveAll("character_help", CharacterHelpOverlay.OVERLAY);   // [`] 누르는 동안 캐릭터 도움말 (맨 위)
 
         // 빈사 비네트: HUD 아래에 깔리는 붉은 화면 테두리 (심장박동에 맞춰 펄스)
         event.registerBelowAll("low_health_vignette", (gui, guiGraphics, partialTick, width, height) -> {
@@ -128,5 +130,6 @@ public class ClientModEvents {
         // 훈련용 좀비: 바닐라 좀비 모델·텍스처 그대로 사용
         event.registerEntityRenderer(ModEntities.TRAINING_DUMMY.get(), ZombieRenderer::new);
         event.registerEntityRenderer(ModEntities.LASER_BEAM.get(), LaserBeamRenderer::new);
+        event.registerEntityRenderer(ModEntities.BLESSING.get(), BlessingRenderer::new);
     }
 }

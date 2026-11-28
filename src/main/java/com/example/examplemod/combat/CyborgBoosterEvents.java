@@ -8,6 +8,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
@@ -32,7 +33,10 @@ public class CyborgBoosterEvents {
     private static final float HIT_KNOCKBACK = 1.4F;          // 넉백 세기 (진행 방향)
     private static final double HIT_LIFT = 0.25D;             // 맞은 적을 살짝 띄움
     private static final float DAMAGE_TAKEN_MULT = 0.7F;      // 돌진 중 받는 피해 30% 감소
-    private static final double HIT_RANGE = 1.0D;             // 몸 주변 이 거리 안에 들어온 적과 충돌
+    // 몸끼리 닿는 거리 여유 (2026-11-21: 1.0 → 0.25 — 예전엔 1칸 떨어져 있어도 박힌 것처럼 날아갔음).
+    // 대신 지난 틱 자리~지금 자리를 이은 상자로 검사해서 빠르게 지나치며 놓치는 일은 없음
+    private static final double HIT_RANGE = 0.25D;
+    private static final Map<UUID, Vec3> LAST_POS = new HashMap<>();   // 지난 틱 위치 (훑기 판정용)
     // =================
 
     private static final Map<UUID, Integer> DASHING = new HashMap<>();   // 남은 틱
@@ -44,6 +48,7 @@ public class CyborgBoosterEvents {
         dir = dir.lengthSqr() < 1.0E-4 ? Vec3.directionFromRotation(0, player.getYRot()) : dir.normalize();
         DASHING.put(player.getUUID(), DASH_TICKS);
         DIRECTION.put(player.getUUID(), dir);
+        LAST_POS.put(player.getUUID(), player.position());
         player.setDeltaMovement(dir.scale(DASH_SPEED).add(0, 0.1, 0));
         player.hurtMarked = true;
         // 등 뒤 청록 불꽃 꼬리 켜기 (클라 ClientMotionTrails가 끊김 없는 띠로 그림 — 예전 서버 파티클 6번은 점선처럼 보였음)
@@ -79,12 +84,16 @@ public class CyborgBoosterEvents {
         }
         // (부스터 분사는 클라가 그림 — 서버 파티클 없음)
 
-        // 앞쪽에서 가장 가까운 적 하나와 충돌
+        // 앞쪽에서 가장 가까운 적 하나와 충돌 — 지난 틱 자리부터 지금 자리까지 몸이 쓸고 간 범위 + 여유 0.25칸
+        Vec3 last = LAST_POS.getOrDefault(id, player.position());
+        AABB now = player.getBoundingBox();
+        AABB swept = now.minmax(now.move(last.subtract(player.position()))).inflate(HIT_RANGE);
+        LAST_POS.put(id, player.position());
         LivingEntity hit = null;
         double best = Double.MAX_VALUE;
-        for (LivingEntity t : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(HIT_RANGE),
+        for (LivingEntity t : level.getEntitiesOfClass(LivingEntity.class, swept,
                 e -> e != player && e.isAlive() && !e.isSpectator() && !(e instanceof ArmorStand) && !e.isAlliedTo(player))) {
-            Vec3 to = t.position().subtract(player.position());
+            Vec3 to = t.position().subtract(last);   // 이번 틱 출발 자리 기준 (그 사이 지나친 적도 잡히게)
             if (to.x * dir.x + to.z * dir.z < -0.3) {
                 continue;   // 등 뒤에 있는 적은 제외
             }
@@ -119,6 +128,7 @@ public class CyborgBoosterEvents {
     private static void stop(ServerPlayer player, int reason) {
         boolean wasDashing = DASHING.remove(player.getUUID()) != null;
         Vec3 dir = DIRECTION.remove(player.getUUID());
+        LAST_POS.remove(player.getUUID());
         if (reason == END_HIT || reason == END_WALL) {
             player.setDeltaMovement(player.getDeltaMovement().scale(0.2));   // 박고 나면 그 자리에 멈춤
             player.hurtMarked = true;

@@ -43,16 +43,29 @@ public class FxS2CPacket {
     public static final byte BUDDHA = 13;
     // 사이보그 분신 소환: 홀로그램 스캔 — entityId = 분신
     public static final byte CLONE_SPAWN = 14;
-    // 검사 궁 푸른 초승달 검기 — entityId = 검사, seed = 휘두름 모양 씨앗
+    // 검사 궁 푸른 초승달 검기 — entityId = 검사, seed = 씨앗, duration = 칼이 실제로 휘둘러질 때까지 틱(준비 동작)
+    // (모양은 받는 클라가 그 검사의 Better Combat 모션을 읽어 맞춤 — ClientSwingInfo)
     public static final byte SWORD_ARC = 15;
     // 해커 Z 롤백 — seed 0: 떠난 자리 초록 격자 잔상 + 흩어지는 픽셀 / 1: 도착한 자리로 모여드는 픽셀.
     // 위치 = 발밑, (a) = 바라보던 각도(라디안)
     public static final byte HACKER_GRID = 16;
-    // 캐릭터별 평타 타격 이펙트 — 위치 = 맞은 점, (a,b,c) = 공격 방향, seed = HIT_* 종류
+    // 캐릭터별 평타 타격 이펙트 — entityId = 공격자, duration = 맞은 대상 id, 위치 = 맞은 점, (a,b,c) = 공격 방향,
+    // seed = HIT_* 종류 (칼·낫·도끼 자국은 받는 클라가 공격자의 Better Combat 모션을 읽어 실제 궤적대로 그림)
     public static final byte HIT_FX = 17;
 
+    // 해커 Z 롤백 도착 자리 홀로그램 (에코 궁처럼, 2026-11-21) — entityId = 해커, 위치 = 돌아갈 자리(약 3초 전),
+    // seed = 1(보임) / 0(숨김: Z 쿨타임 중 등). Z를 쓸 수 있는 동안 0.1초마다 갱신 (ClientRollbackGhost)
+    // (a,b) = 그때 바라보던 yaw·pitch, duration = 그 자리가 몇 틱 전 것인지(보통 60) — 클라가 같은 때의 팔다리 동작을 꺼냄
+    public static final byte ROLLBACK_GHOST = 18;
+
+    // 신전 가호 (2026-11-21, ClientBlessingFx)
+    // 받음: 결정 자리 번쩍 + 받은 사람 가슴으로 빛 줄기 — entityId = 가호, 위치 = 결정 중심, duration = 받은 사람 id, seed = 1(God)/0
+    public static final byte BLESSING_TAKE = 19;
+    // 가호 보호막이 다 깎여 깨짐: 유리 조각 — entityId = 그 사람, seed = 1(God)/0
+    public static final byte BLESSING_BREAK = 20;
+
     public static final int HIT_MONKEY = 1, HIT_HACKER = 2, HIT_SWORDSMAN = 3, HIT_DOJUK = 4,
-            HIT_HAMMER = 5, HIT_BERSERKER = 6, HIT_GAMBLER = 7;
+            HIT_HAMMER = 5, HIT_BERSERKER = 6, HIT_GAMBLER = 7, HIT_CYBORG = 8;
 
     public final byte type;
     public final int entityId;

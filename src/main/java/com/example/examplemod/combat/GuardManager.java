@@ -28,6 +28,11 @@ public class GuardManager {
         }
         if (changed) {
             broadcast(player, guarding ? GuardStateS2CPacket.ON : GuardStateS2CPacket.OFF);
+            if (guarding) {   // 가드 올리기 "척 + 스링" (2026-11-22) — 상대도 가드를 소리로 알아챔, 자주 켜므로 작게
+                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                        com.example.examplemod.registry.ModSounds.GUARD_UP.get(),
+                        net.minecraft.sounds.SoundSource.PLAYERS, 0.6F, 1.0F);
+            }
         }
     }
 

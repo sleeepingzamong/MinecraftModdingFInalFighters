@@ -8,6 +8,7 @@
   "item.examplemod.knife": "단검",
   "entity.examplemod.training_dummy": "훈련용 좀비",
   "entity.examplemod.clone": "클론",
+  "entity.examplemod.blessing": "가호",
   "item.examplemod.laser": "레이저",
   "item.examplemod.revolver": "리볼버",
   "item.examplemod.bullet": "총알",
@@ -52,5 +53,6 @@
   "key.examplemod.ultimate": "궁극기",
   "key.examplemod.dash": "대쉬",
   "key.examplemod.guard": "방어",
-  "key.examplemod.character_select": "캐릭터 선택"
+  "key.examplemod.character_select": "캐릭터 선택",
+  "key.examplemod.character_help": "캐릭터 도움말 (누르는 동안)"
 }

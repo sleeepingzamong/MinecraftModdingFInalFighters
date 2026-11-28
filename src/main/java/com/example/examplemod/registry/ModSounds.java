@@ -96,6 +96,13 @@ public class ModSounds {
     public static final RegistryObject<SoundEvent> CLONE_SPAWN = register("clone_spawn");
     public static final RegistryObject<SoundEvent> CLONE_GLITCH = register("clone_glitch");
 
+    // ===== 효과음 보강 (2026-11-22, FxSoundLab fx4) =====
+    // 해머 X 회전 베기 한 바퀴 "후웅"(0.4초마다), 대쉬 "훅", 가드 올리기 "척 + 스링"
+    // (도적 Z "쉭 + 휘날림"·해머 Z "후웅후웅"은 기존 슬롯 dojuk_z·hammer_z 파일 교체)
+    public static final RegistryObject<SoundEvent> HAMMER_SPIN = register("hammer_spin");
+    public static final RegistryObject<SoundEvent> DASH = register("dash");
+    public static final RegistryObject<SoundEvent> GUARD_UP = register("guard_up");
+
     private static RegistryObject<SoundEvent> register(String name) {
         return SOUND_EVENTS.register(name,
                 () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, name)));

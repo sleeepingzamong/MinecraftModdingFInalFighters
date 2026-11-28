@@ -31,6 +31,8 @@ public class PlayerTickHub {
         NoHungerEvents.tick(player);   // capability 필요 없음
 
         StunManager.tick(player, level);          // 범용 스턴 (해머 투척 등)
+        SnowballStunEvents.tick(player);          // 눈덩이 빙결 화면을 스턴 시간에 맞춤
+        BlessingEvents.tick(player, level);       // 신전 가호 보호막이 깨졌는지·끝났는지
         LowHealthEvents.tick(player, level);      // 빈사 상태 발밑 핏방울
         HealthRegenEvents.tick(player, level);    // 커스텀 재생 (초당 1, 피격 후 3.5초 정지)
         HammerUltimateEvents.tick(player, level); // 해머 궁 균열 (0.5초 지연 발동)

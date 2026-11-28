@@ -94,6 +94,28 @@ public class StunManager {
         STUNNED_UNTIL.remove(player.getUUID());
         BREAKABLE.remove(player.getUUID());
         player.removeEffect(com.example.examplemod.registry.ModEffects.STUNNED.get());
+        removeStunSlow(player);
+    }
+
+    // 스턴 동안 매 틱 다시 거는 구속 (VI, 0.6초짜리)
+    private static final int STUN_SLOW_AMP = 5, STUN_SLOW_TICKS = 12;
+
+    // 스턴이 끝나는 순간 스턴용 구속만 바로 지움 (2026-11-21)
+    // 예전엔 마지막에 건 0.6초가 남아서 스턴이 풀린 뒤에도 느리고 시야가 좁아져(화면 확대) 있었음 → 언 화면보다 늦게 풀렸음.
+    // 더 세거나 긴 다른 구속(공포 등)이 덮고 있으면 안 건드리고, 밑에 숨어 있던 구속은 되살림
+    private static void removeStunSlow(ServerPlayer player) {
+        MobEffectInstance inst = player.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
+        if (inst == null || inst.getAmplifier() != STUN_SLOW_AMP || inst.getDuration() > STUN_SLOW_TICKS) {
+            return;
+        }
+        net.minecraft.nbt.CompoundTag tag = inst.save(new net.minecraft.nbt.CompoundTag());
+        player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+        if (tag.contains("HiddenEffect", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            MobEffectInstance hidden = MobEffectInstance.load(tag.getCompound("HiddenEffect"));
+            if (hidden != null) {
+                player.addEffect(hidden);
+            }
+        }
     }
 
     // breakable 스턴: 공격당하면 즉시 깨어남
@@ -112,6 +134,7 @@ public class StunManager {
                 STUNNED_UNTIL.remove(id);
                 BREAKABLE.remove(id);
                 victim.removeEffect(com.example.examplemod.registry.ModEffects.STUNNED.get());
+                removeStunSlow(player);
             }
         } else {
             Long until = MOB_STUNNED_UNTIL.get(id);
@@ -135,8 +158,9 @@ public class StunManager {
         if (now >= until) {
             STUNNED_UNTIL.remove(player.getUUID());
             BREAKABLE.remove(player.getUUID());
+            removeStunSlow(player);   // 스턴 끝 = 느려짐·시야 좁아짐도 같이 끝
             return;
         }
-        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 12, 5, false, false));
+        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, STUN_SLOW_TICKS, STUN_SLOW_AMP, false, false));
     }
 }

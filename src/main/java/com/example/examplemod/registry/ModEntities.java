@@ -1,6 +1,7 @@
 package com.example.examplemod.registry;
 
 import com.example.examplemod.ExampleMod;
+import com.example.examplemod.entity.BlessingEntity;
 import com.example.examplemod.entity.CloneEntity;
 import com.example.examplemod.entity.LaserBeamEntity;
 import com.example.examplemod.entity.SkillProjectileEntity;
@@ -49,6 +50,16 @@ public class ModEntities {
                             .clientTrackingRange(10)
                             .updateInterval(2)
                             .build("laser_beam"));
+
+    // 신전 맵 가호 (제단 위 결정 — 보이는 건 ClientBlessingFx가 그림). 맵에 놓기: 제단 윗면에서 /summon examplemod:blessing ~ ~ ~
+    public static final RegistryObject<EntityType<BlessingEntity>> BLESSING =
+            ENTITY_TYPES.register("blessing",
+                    () -> EntityType.Builder.<BlessingEntity>of(BlessingEntity::new, MobCategory.MISC)
+                            .sized(0.8F, 1.6F)
+                            .fireImmune()
+                            .clientTrackingRange(10)
+                            .updateInterval(20)
+                            .build("blessing"));
 
     public static void register(IEventBus eventBus) {
         ENTITY_TYPES.register(eventBus);

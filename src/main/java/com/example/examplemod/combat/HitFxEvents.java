@@ -16,9 +16,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-// 캐릭터별 평타 타격 이펙트 (2026-11-15) — 평타가 실제로 데미지를 넣으면 맞은 자리에 캐릭터 색 연출 (클라 ClientImpactFx)
-//  손오공 금빛 고리 / 해커 초록 픽셀 / 검사 파란 베기 선 / 도적 검은 베기 선 / 해머 노란 먼지 고리 / 광전사 붉은 빛 조각 / 갬블러 금빛 칩
-//  사이보그(너클 전기 — KnucklePunchFeelEvents)·불사조(불꽃)는 원래 있던 연출 그대로
+// 캐릭터별 평타 타격 이펙트 (2026-11-15, 11-21 보강) — 평타가 실제로 데미지를 넣으면 맞은 자리에 캐릭터 색 연출 (클라 ClientImpactFx)
+//  손오공 금빛 고리 / 해커 초록 디지털 낫 자국+깨진 화면 조각 / 검사 푸른 칼자국 / 도적 검보라 칼자국 /
+//  해머 노란 먼지 고리 / 광전사 굵은 붉은 도끼 자국+발밑 충격파+화면 흔들림 / 갬블러 금빛 칩 / 사이보그 청록 충격파+전기 줄기
+//  칼·낫·도끼 자국은 실제 휘두른 궤적(Better Combat 모션 — 가로 오→왼, 왼쪽 위에서 내려 베기 등)을 따라감. 불사조(불꽃)는 원래 연출
 // "평타"만 골라내는 법: Better Combat 평타는 서버에서 바닐라 Player.attack을 거치고 그때 AttackEntityEvent가 먼저 불림
 // → 그 틱에 그 대상에게 들어간 직접 피해만 평타로 봄 (스킬의 playerAttack 피해·투사체는 제외)
 @Mod.EventBusSubscriber(modid = ExampleMod.MODID)
@@ -55,7 +56,8 @@ public class HitFxEvents {
             case HAMMER -> FxS2CPacket.HIT_HAMMER;
             case BERSERKER -> FxS2CPacket.HIT_BERSERKER;
             case GAMBLER -> FxS2CPacket.HIT_GAMBLER;
-            default -> 0;   // 사이보그·불사조·없음: 원래 연출
+            case CYBORG -> FxS2CPacket.HIT_CYBORG;   // 2026-11-21: 너클 서버 파티클 대신 청록 충격파·전기 줄기
+            default -> 0;   // 불사조·없음: 원래 연출
         };
         if (kind == 0) {
             return;
@@ -67,8 +69,9 @@ public class HitFxEvents {
         if (kind == FxS2CPacket.HIT_HAMMER) {
             hit = new Vec3(victim.getX(), victim.getY(), victim.getZ());   // 해머는 맞은 사람 발밑에서 먼지 고리
         }
-        ModMessages.sendToTracking(new FxS2CPacket(FxS2CPacket.HIT_FX, victim.getId(), hit.x, hit.y, hit.z,
-                dir.x, dir.y, dir.z, 0, kind), victim);
+        // entityId = 공격자 (받는 클라가 휘두르는 모션을 읽음), duration = 맞은 대상 (광전사: 맞은 사람만 화면 흔들림)
+        ModMessages.sendToTracking(new FxS2CPacket(FxS2CPacket.HIT_FX, attacker.getId(), hit.x, hit.y, hit.z,
+                dir.x, dir.y, dir.z, victim.getId(), kind), victim);
     }
 
     @SubscribeEvent

@@ -236,7 +236,7 @@ public class SkillManager {
         return;   // 회전 베기 중엔 대쉬 불가
     }
 
-    // 대쉬 쿨타임 (0.3초 = 6틱)
+    // 대쉬 쿨타임 (0.75초 = 15틱 — 아래 readyAt)
     long now = player.level().getGameTime();
     boolean onCooldown = player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA)
             .map(data -> now < data.getDashReadyTick())
@@ -249,6 +249,10 @@ public class SkillManager {
         return;
     }
     CommonCombatActions.dash(player, dirX, dirZ);
+    // 대쉬 "훅" (2026-11-22) — 주변에도 들림
+    player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+            com.example.examplemod.registry.ModSounds.DASH.get(), net.minecraft.sounds.SoundSource.PLAYERS, 0.7F,
+            0.95F + player.getRandom().nextFloat() * 0.15F);
 
     // 쿨타임 시작: 지금부터 6틱 뒤에 다시 가능
     final long readyAt = now + 15L;

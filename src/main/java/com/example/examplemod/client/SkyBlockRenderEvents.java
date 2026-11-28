@@ -1,11 +1,11 @@
 package com.example.examplemod.client;
 
 import com.example.examplemod.ExampleMod;
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
@@ -37,6 +37,14 @@ public class SkyBlockRenderEvents {
     // 마스킹할 칸들 (BlockPos.asLong) — 붙어 있는 하늘 블록끼리 맞닿은 면 생략용. 렌더 스레드 전용.
     private static final LongOpenHashSet MASK = new LongOpenHashSet();
 
+    // 마스크 전용 "바로 그리는" 버퍼 (2026-11-22). 마스크는 지형보다 먼저 그려져야 의미가 있는데,
+    // Oculus(Iris)가 깔리면 월드 렌더 중 공용 bufferSource()가 "모아 뒀다 나중에 한꺼번에 그리는" 버퍼로 바뀌고
+    // endBatch(렌더타입)을 무시함 → 마스크가 지형 뒤에 그려져 아무것도 못 가림
+    // (빌드 파일 + Oculus·Embeddium 환경에서 "바로 뒤 칸 블록만 가려짐" = 하늘 블록이 옆 블록 면만 지운 모습).
+    // 전용 버퍼는 Oculus가 가로채지 않아 개발 환경과 똑같이 그 자리에서 그려짐
+    private static final MultiBufferSource.BufferSource OWN_BUFFERS =
+            MultiBufferSource.immediate(new BufferBuilder(4096));
+
     @SubscribeEvent
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) {
@@ -55,7 +63,7 @@ public class SkyBlockRenderEvents {
         }
 
         PoseStack pose = event.getPoseStack();
-        MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = OWN_BUFFERS;
         VertexConsumer vc = buffers.getBuffer(ModRenderTypes.SKY_MASK);
 
         pose.pushPose();

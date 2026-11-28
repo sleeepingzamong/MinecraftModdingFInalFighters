@@ -146,6 +146,8 @@ public class ClientSkillFx {
             case FxS2CPacket.DOJUK_DASH, FxS2CPacket.BOOSTER -> ClientMotionTrails.handle(p);
             case FxS2CPacket.BULLET_HIT, FxS2CPacket.BUDDHA, FxS2CPacket.CLONE_SPAWN, FxS2CPacket.SWORD_ARC,
                  FxS2CPacket.HACKER_GRID, FxS2CPacket.HIT_FX -> ClientImpactFx.handle(p);
+            case FxS2CPacket.ROLLBACK_GHOST -> ClientRollbackGhost.handle(p);
+            case FxS2CPacket.BLESSING_TAKE, FxS2CPacket.BLESSING_BREAK -> ClientBlessingFx.handle(p);
             default -> {
             }
         }

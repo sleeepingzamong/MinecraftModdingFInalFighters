@@ -37,6 +37,9 @@ public class VirusOrbitRenderEvents {
 
     @SubscribeEvent
     public static void onRenderPlayer(RenderPlayerEvent.Post event) {
+        if (GhostRender.isRendering()) {
+            return;   // 유령·홀로그램 몸(해커 롤백 홀로그램 등)을 덧그리는 중엔 바이러스를 또 그리지 않음
+        }
         Player player = event.getEntity();
         if (ClientBugIgnore.get(player.getId()) <= 0) {
             return;

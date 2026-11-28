@@ -78,10 +78,23 @@ public class ClientImpactFx {
     private record Flash(Vec3 c, double radius, float r, float g, float b, float alpha, int start, int life) {
     }
 
-    private record SlashLine(Vec3 c, Vec3 u, double len, boolean dark, int start) {
+    // 휘두른 궤적 (평타 칼·낫·도끼 자국, 검사 궁 초승달) — pivot 중심, fwd(0°)·axis(+90°) 평면의 반지름 radius 호를
+    // theta0 → theta1 쪽으로 그음. delay 뒤 시작, from(이미 그어진 비율)에서 sweep 틱 동안 끝까지, life 틱에 사라짐
+    private record Arc(Vec3 pivot, Vec3 fwd, Vec3 axis, double radius, double theta0, double theta1,
+                       int style, int start, int delay, float from, int sweep, int life) {
     }
 
-    private record Arc(Vec3 pivot, Vec3 fwd, Vec3 side, int start) {
+    private static final int STYLE_ULT = 0, STYLE_SWORD = 1, STYLE_DOJUK = 2, STYLE_HACKER = 3, STYLE_AXE = 4;
+    // 도적 단검 칼자국 반쪽 각도 (다른 무기는 ±60°) — 2026-11-22 사용자 "3분의 1 크기로" → 원래 120°의 1/3인 40°(±20°)
+    private static final double DAGGER_HALF_DEG = 20;
+    private static final double DAGGER_PULL = 0.3;   // 단검 칼자국을 맞은 몸 표면보다 이만큼 앞(공격자 쪽)에 그림 (몸에 안 가려지게)
+
+    // 사이보그 주먹: 맞은 자리에서 사방으로 튀는 짧은 전기 줄기 (틱마다 모양이 바뀜)
+    private record Bolt(Vec3 c, Vec3 dir, int seed, int start, int life) {
+    }
+
+    // 해커 낫: 맞은 자리 주변 깨진 화면 조각 (0.1초마다 위치·색이 바뀜)
+    private record Glitch(Vec3 c, int seed, int start, int life) {
     }
 
     private record Grid(Vec3 pos, double yaw, int start) {
@@ -90,13 +103,14 @@ public class ClientImpactFx {
     private static final List<Pixel> PIXELS = new ArrayList<>();
     private static final List<Ring> RINGS = new ArrayList<>();
     private static final List<Flash> FLASHES = new ArrayList<>();
-    private static final List<SlashLine> SLASHES = new ArrayList<>();
     private static final List<Arc> ARCS = new ArrayList<>();
+    private static final List<Bolt> BOLTS = new ArrayList<>();
+    private static final List<Glitch> GLITCHES = new ArrayList<>();
     private static final List<Grid> GRIDS = new ArrayList<>();
     private static final Map<Integer, Integer> CLONE_SPAWN = new HashMap<>();   // 분신 id → 소환 연출 시작 시각
     private static final Set<Integer> CLONE_SHATTERED = new HashSet<>();        // 이미 부서짐 연출을 낸 분신
 
-    private static final int ARC_LIFE = 8, GRID_LIFE = 6, SLASH_LIFE = 8;
+    private static final int GRID_LIFE = 6;
     public static final float CLONE_SCAN_TICKS = 8F;   // 분신 스캔 0.4초
 
     private static int now() {
@@ -117,11 +131,11 @@ public class ClientImpactFx {
             case FxS2CPacket.SWORD_ARC -> {
                 Entity e = mc.level.getEntity(p.entityId);
                 if (e != null) {
-                    addSwordArc(e, p.seed);
+                    addSwordArc(e, p.seed, p.duration);
                 }
             }
             case FxS2CPacket.HACKER_GRID -> hackerGrid(pos, p.a, p.seed == 1);
-            case FxS2CPacket.HIT_FX -> hitFx(pos, vec, p.seed);
+            case FxS2CPacket.HIT_FX -> hitFx(mc, pos, vec, p.seed, p.entityId, p.duration);
             default -> {
             }
         }
@@ -259,23 +273,73 @@ public class ClientImpactFx {
     }
 
     // ----- 검사 궁 푸른 초승달 검기 (본인은 SwordsmanUltFx가 바로, 남은 서버 중계로) -----
-    public static void addSwordArc(Entity e, int seed) {
-        Random rng = new Random(seed);
+    // 2026-11-21: 무작위 기울기 → Better Combat이 재생 중인 모션(가로 오→왼, 왼쪽 위에서 내려 베기 등)에 맞춤.
+    // delay = 칼이 실제로 휘둘러지는 순간까지 (휘두르기 준비 동작 = 공격 쿨의 절반)
+    public static void addSwordArc(Entity e, int seed, int delay) {
         Vec3 look = e.getLookAngle();
         Vec3 fwd = new Vec3(look.x, look.y * 0.5, look.z);
         fwd = fwd.lengthSqr() < 1.0E-6 ? new Vec3(0, 0, 1) : fwd.normalize();
+        ClientSwingInfo.Swing swing = ClientSwingInfo.current(e);
+        boolean spin = swing != null && swing.kind() == ClientSwingInfo.Kind.SPIN;
+        double half = Math.toRadians(spin ? 180 : 75);
+        Vec3 pivot = e.getEyePosition().add(0, -0.35, 0);
+        ARCS.add(new Arc(pivot, fwd, swingAxis(fwd, swing, seed), 1.55, half, -half,
+                STYLE_ULT, now(), Math.max(0, delay - 1), 0F, 3, 9));
+    }
+
+    // 휘두르기가 "시작되는 쪽" 방향 (호의 +90°) — 오른쪽에서 가로로 / 왼쪽 위에서 내려 등
+    private static Vec3 swingAxis(Vec3 fwd, ClientSwingInfo.Swing swing, int seed) {
         Vec3 right = fwd.cross(UP);
         right = right.lengthSqr() < 1.0E-6 ? new Vec3(1, 0, 0) : right.normalize();
         Vec3 up = right.cross(fwd).normalize();
-        // 휘두를 때마다 기울기가 다름 (가로·사선 위·사선 아래)
-        double[] tilts = {-32, 18, -12, 38, 0, -45};
-        double tilt = Math.toRadians(tilts[rng.nextInt(tilts.length)] + (rng.nextDouble() - 0.5) * 10);
-        Vec3 side = right.scale(Math.cos(tilt)).add(up.scale(Math.sin(tilt)));
-        if (rng.nextBoolean()) {
-            side = side.scale(-1);   // 왼→오 / 오→왼
+        if (swing == null) {   // 모션을 못 읽으면 예전처럼 적당한 기울기
+            Random rng = new Random(seed);
+            double tilt = Math.toRadians(-25 + rng.nextDouble() * 50);
+            Vec3 a = right.scale(Math.cos(tilt)).add(up.scale(Math.sin(tilt)));
+            return rng.nextBoolean() ? a : a.scale(-1);
         }
-        Vec3 pivot = e.getEyePosition().add(0, -0.35, 0);
-        ARCS.add(new Arc(pivot, fwd, side, now()));
+        if (swing.kind() == ClientSwingInfo.Kind.VERTICAL) {
+            double lean = Math.toRadians(30) * swing.side();   // 왼쪽 위(-1)·오른쪽 위(+1)·정면(0)에서 내려 벰
+            return up.scale(Math.cos(lean)).add(right.scale(Math.sin(lean))).normalize();
+        }
+        double lift = Math.toRadians(10);   // 가로 베기는 살짝 위에서 시작해 내려오며 지나감
+        int side = swing.side() == 0 ? 1 : swing.side();
+        return right.scale(side * Math.cos(lift)).add(up.scale(Math.sin(lift))).normalize();
+    }
+
+    // 평타 칼자국: 공격자 어깨를 중심으로 "실제 칼이 휘둘러지는 범위"(바라보는 방향 ±60°)를 따라가는 호.
+    // 반지름 = 맞은 자리까지 거리, 칼끝이 대상을 지나는 지점까지는 이미 그어진 채로 시작해 끝까지 그어짐
+    // (2026-11-21: 예전엔 호 가운데를 맞은 대상에 맞춰서, 시야 가장자리 대상이면 칼이 안 간 곳까지 호가 뻗었음)
+    private static void addHitArc(Entity attacker, Vec3 hit, Vec3 dir, int style) {
+        Vec3 pivot = attacker != null ? attacker.getEyePosition().add(0, -0.35, 0) : hit.subtract(dir.scale(2.0));
+        Vec3 to = hit.subtract(pivot);
+        double dist = to.length();
+        Vec3 fwd = attacker != null ? attacker.getLookAngle() : (dist < 1.0E-3 ? dir : to.scale(1.0 / dist));
+        ClientSwingInfo.Swing swing = ClientSwingInfo.current(attacker);
+        if (swing != null && swing.kind() == ClientSwingInfo.Kind.THRUST) {
+            swing = new ClientSwingInfo.Swing(ClientSwingInfo.Kind.HORIZONTAL, 1);
+        }
+        boolean spin = swing != null && swing.kind() == ClientSwingInfo.Kind.SPIN;
+        double half = Math.toRadians(spin ? 180 : 60);
+        Vec3 axis = swingAxis(fwd, swing, RNG.nextInt());
+        // 칼끝이 대상을 지나는 각도 (휘두르는 면 위로 내려 본 위치) → 거기까지는 이미 그어진 상태로 시작
+        double hitAngle = Math.atan2(to.dot(axis), to.dot(fwd));
+        if (style == STYLE_DOJUK && !spin) {
+            // 단검 (2026-11-22 사용자 "궤적이 너무 길어, 단검답게 짧게"): ±60° 대신 맞은 자리를 가운데로 ±28°만 짧게 끊어 벰.
+            // 가운데는 실제 휘두름 범위(±60°)를 넘지 않게, 반지름도 단검 거리(최대 3칸)로, 사라지는 것도 조금 빨리
+            double h = Math.toRadians(DAGGER_HALF_DEG);
+            double c = Mth.clamp(hitAngle, -half + h, half - h);
+            float daggerFrom = (float) Mth.clamp((c + h - hitAngle) / (2 * h), 0.15, 0.95);
+            // 짧은 칼자국은 거의 다 맞은 자리 근처라 몸속에 들어가 가려지기 쉬움 (2026-11-22 사용자 "적 안으로 들어가서 안 보여")
+            // → 반지름 = 맞은 점을 휘두르는 면 위로 내린 거리(면 밖으로 벗어난 높이 성분 제외)에서 DAGGER_PULL만큼 공격자 쪽으로
+            //   당겨, 칼자국이 적 몸 바로 앞에 그려지게 함 (퍼지는 것도 0 — drawArc의 STYLE_DOJUK growth)
+            double inPlane = Math.sqrt(to.dot(fwd) * to.dot(fwd) + to.dot(axis) * to.dot(axis));
+            double r = Mth.clamp(inPlane - DAGGER_PULL, 0.6, 3.0);
+            ARCS.add(new Arc(pivot, fwd, axis, r, c + h, c - h, style, now(), 0, daggerFrom, 2, 6));
+            return;
+        }
+        float from = spin ? 0.25F : (float) Mth.clamp((half - hitAngle) / (2 * half), 0.15, 0.95);
+        ARCS.add(new Arc(pivot, fwd, axis, Mth.clamp(dist, 1.0, 4.0), half, -half, style, now(), 0, from, 2, 8));
     }
 
     // ----- 해커 Z 롤백: 떠난 자리 초록 격자 + 흩어지는 픽셀 / 도착한 자리 모여드는 픽셀 -----
@@ -303,10 +367,12 @@ public class ClientImpactFx {
     }
 
     // ----- 캐릭터별 평타 타격 이펙트 -----
-    private static void hitFx(Vec3 pos, Vec3 vec, int kind) {
+    // 칼·낫·도끼는 실제 휘두른 궤적(Better Combat 모션)을 따라 호를 그림 (2026-11-21, 예전엔 맞은 자리 무작위 직선)
+    private static void hitFx(Minecraft mc, Vec3 pos, Vec3 vec, int kind, int attackerId, int victimId) {
         Vec3 dir = vec.lengthSqr() < 1.0E-6 ? new Vec3(0, 0, 1) : vec.normalize();
         Vec3 back = dir.scale(-1);
         int t = now();
+        Entity attacker = mc.level.getEntity(attackerId);
         switch (kind) {
             case FxS2CPacket.HIT_MONKEY -> {   // 금빛 고리
                 RINGS.add(new Ring(pos, dir, 1.0F, 0.82F, 0.3F, 0.12, 0.85, 0.12, 0.95F, t, 7));
@@ -315,20 +381,41 @@ public class ClientImpactFx {
                     ClientSkillFx.spark(pos.x, pos.y, pos.z, v.x, v.y, v.z, 1.0F, 0.82F, 0.3F, 7);
                 }
             }
-            case FxS2CPacket.HIT_HACKER -> {   // 초록 네모 픽셀
-                for (int i = 0; i < 12; i++) {
-                    Vec3 v = back.scale(0.05).add(rand(0.1));
+            case FxS2CPacket.HIT_HACKER -> {   // 끊긴 초록 디지털 낫 자국 + 깨진 화면 조각 + 초록 픽셀
+                addHitArc(attacker, pos, dir, STYLE_HACKER);
+                GLITCHES.add(new Glitch(pos, RNG.nextInt(), t, 7));
+                for (int i = 0; i < 18; i++) {
+                    Vec3 v = back.scale(0.05).add(rand(0.12));
                     boolean bright = RNG.nextFloat() < 0.35F;
-                    PIXELS.add(new Pixel(pos.add(rand(0.15)), v, bright ? 0.8F : 0.2F, 1.0F, bright ? 0.8F : 0.42F,
-                            0.035F + RNG.nextFloat() * 0.035F, 8 + RNG.nextInt(5), 0.0, 0.86));
+                    PIXELS.add(new Pixel(pos.add(rand(0.2)), v, bright ? 0.8F : 0.2F, 1.0F, bright ? 0.8F : 0.42F,
+                            0.04F + RNG.nextFloat() * 0.04F, 9 + RNG.nextInt(6), 0.0, 0.86));
                 }
-                FLASHES.add(new Flash(pos, 0.3, 0.3F, 1.0F, 0.5F, 0.7F, t, 2));
+                FLASHES.add(new Flash(pos, 0.45, 0.3F, 1.0F, 0.5F, 0.75F, t, 2));
             }
-            case FxS2CPacket.HIT_SWORDSMAN, FxS2CPacket.HIT_DOJUK -> {   // 베기 선 (검사 파랑 / 도적 검보라)
-                Vec3[] uv = FxDraw.basis(dir);
-                double a = RNG.nextDouble() * Math.PI;
-                Vec3 u = uv[0].scale(Math.cos(a)).add(uv[1].scale(Math.sin(a)));
-                SLASHES.add(new SlashLine(pos, u, 1.3, kind == FxS2CPacket.HIT_DOJUK, t));
+            case FxS2CPacket.HIT_SWORDSMAN -> {   // 칼 궤적 따라 푸른 칼자국 + 흰 불티
+                addHitArc(attacker, pos, dir, STYLE_SWORD);
+                for (int i = 0; i < 4; i++) {
+                    Vec3 v = back.scale(0.05).add(rand(0.1));
+                    ClientSkillFx.spark(pos.x, pos.y, pos.z, v.x, v.y, v.z, 0.75F, 0.9F, 1.0F, 6);
+                }
+            }
+            case FxS2CPacket.HIT_DOJUK -> {   // 칼 궤적 따라 검보라 그림자 칼자국 + 보라 불티
+                addHitArc(attacker, pos, dir, STYLE_DOJUK);
+                for (int i = 0; i < 3; i++) {
+                    Vec3 v = back.scale(0.05).add(rand(0.1));
+                    ClientSkillFx.spark(pos.x, pos.y, pos.z, v.x, v.y, v.z, 0.75F, 0.45F, 1.0F, 6);
+                }
+            }
+            case FxS2CPacket.HIT_CYBORG -> {   // 청록 충격파 2겹 + 사방으로 튀는 전기 줄기 + 불티
+                RINGS.add(new Ring(pos, dir, 0.3F, 0.9F, 1.0F, 0.1, 0.95, 0.14, 0.95F, t, 6));
+                RINGS.add(new Ring(pos, dir, 0.85F, 1.0F, 1.0F, 0.05, 0.55, 0.08, 0.9F, t, 4));
+                BOLTS.add(new Bolt(pos, dir, RNG.nextInt(), t, 5));
+                FLASHES.add(new Flash(pos, 0.5, 0.35F, 0.9F, 1.0F, 0.85F, t, 2));
+                for (int i = 0; i < 10; i++) {
+                    Vec3 v = back.scale(0.08).add(rand(0.16));
+                    boolean white = RNG.nextFloat() < 0.3F;
+                    ClientSkillFx.spark(pos.x, pos.y, pos.z, v.x, v.y, v.z, white ? 0.9F : 0.35F, white ? 1F : 0.9F, 1.0F, 6 + RNG.nextInt(3));
+                }
             }
             case FxS2CPacket.HIT_HAMMER -> {   // 발밑 노란 먼지 고리
                 Vec3 ground = pos.add(0, 0.06, 0);
@@ -339,13 +426,20 @@ public class ClientImpactFx {
                     PIXELS.add(new Pixel(ground.add(0, 0.1, 0), v, 0.85F, 0.7F, 0.35F, 0.06F, 10 + RNG.nextInt(5), 0.012, 0.9));
                 }
             }
-            case FxS2CPacket.HIT_BERSERKER -> {   // 붉은 빛 조각
-                for (int i = 0; i < 12; i++) {
-                    Vec3 v = dir.scale(0.12 + RNG.nextDouble() * 0.1).add(rand(0.16)).add(0, 0.05, 0);
-                    PIXELS.add(new Pixel(pos, v, 1.0F, 0.15F + RNG.nextFloat() * 0.15F, 0.1F, 0.05F + RNG.nextFloat() * 0.03F,
-                            9 + RNG.nextInt(5), 0.025, 0.9));
+            case FxS2CPacket.HIT_BERSERKER -> {   // 굵고 붉은 도끼 자국 + 발밑 붉은 충격파 + 큰 붉은 조각 + 맞은 사람 화면 흔들림
+                addHitArc(attacker, pos, dir, STYLE_AXE);
+                Entity victim = mc.level.getEntity(victimId);
+                Vec3 feet = victim != null ? victim.position().add(0, 0.06, 0) : pos.add(0, -1.0, 0);
+                RINGS.add(new Ring(feet, UP, 1.0F, 0.2F, 0.1F, 0.3, 2.0, 0.3, 0.85F, t, 10));
+                for (int i = 0; i < 16; i++) {
+                    Vec3 v = dir.scale(0.12 + RNG.nextDouble() * 0.12).add(rand(0.18)).add(0, 0.07, 0);
+                    PIXELS.add(new Pixel(pos, v, 1.0F, 0.12F + RNG.nextFloat() * 0.25F, 0.08F, 0.06F + RNG.nextFloat() * 0.05F,
+                            10 + RNG.nextInt(6), 0.03, 0.9));
                 }
-                FLASHES.add(new Flash(pos, 0.4, 1.0F, 0.25F, 0.15F, 0.8F, t, 2));
+                FLASHES.add(new Flash(pos, 0.6, 1.0F, 0.25F, 0.12F, 0.85F, t, 3));
+                if (mc.player != null && mc.player.getId() == victimId) {
+                    ClientSkillFx.handle(new FxS2CPacket(FxS2CPacket.SHAKE, -1, 0, 0, 0, 1.6, 0, 0, 5, 0));
+                }
             }
             case FxS2CPacket.HIT_GAMBLER -> {   // 금빛 칩
                 goldChips(pos, back, 6);
@@ -407,8 +501,9 @@ public class ClientImpactFx {
         }
         RINGS.removeIf(r -> t - r.start() > r.life());
         FLASHES.removeIf(f -> t - f.start() > f.life());
-        SLASHES.removeIf(s -> t - s.start() > SLASH_LIFE);
-        ARCS.removeIf(a -> t - a.start() > ARC_LIFE);
+        ARCS.removeIf(a -> t - a.start() - a.delay() > a.life());
+        BOLTS.removeIf(b -> t - b.start() > b.life());
+        GLITCHES.removeIf(g -> t - g.start() > g.life());
         GRIDS.removeIf(g -> t - g.start() > GRID_LIFE);
         CLONE_SPAWN.values().removeIf(s -> t - s > 40);
 
@@ -462,8 +557,9 @@ public class ClientImpactFx {
         PIXELS.clear();
         RINGS.clear();
         FLASHES.clear();
-        SLASHES.clear();
         ARCS.clear();
+        BOLTS.clear();
+        GLITCHES.clear();
         GRIDS.clear();
         CLONE_SPAWN.clear();
         CLONE_SHATTERED.clear();
@@ -476,7 +572,7 @@ public class ClientImpactFx {
             return;
         }
         if (PIXELS.isEmpty() && RINGS.isEmpty() && FLASHES.isEmpty()
-                && SLASHES.isEmpty() && ARCS.isEmpty() && GRIDS.isEmpty() && CLONE_SPAWN.isEmpty()) {
+                && ARCS.isEmpty() && BOLTS.isEmpty() && GLITCHES.isEmpty() && GRIDS.isEmpty() && CLONE_SPAWN.isEmpty()) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -489,22 +585,24 @@ public class ClientImpactFx {
         MultiBufferSource.BufferSource buffer = mc.renderBuffers().bufferSource();
         int t = now();
 
-        // 1) 어두운 것: 도적 베기 그림자
-        if (!SLASHES.isEmpty()) {
+        Vector3f lv = cam.getLeftVector(), uv = cam.getUpVector();
+        Vec3 left = new Vec3(lv.x(), lv.y(), lv.z()), up = new Vec3(uv.x(), uv.y(), uv.z());
+
+        // 1) 어두운 것: 도적·광전사 칼자국 그림자, 해커 깨진 화면 조각
+        if (!ARCS.isEmpty() || !GLITCHES.isEmpty()) {
             VertexConsumer vc = buffer.getBuffer(ModRenderTypes.FX_TINT);
-            for (SlashLine s : SLASHES) {
-                if (s.dark()) {
-                    drawSlash(vc, s, t, pt, false);
-                }
+            for (Arc a : ARCS) {
+                drawArc(vc, a, t, pt, true);
+            }
+            for (Glitch g : GLITCHES) {
+                drawGlitch(vc, g, t, left, up);
             }
             buffer.endBatch(ModRenderTypes.FX_TINT);
         }
 
-        // 2) 빛: 픽셀, 고리, 번쩍임, 검기, 베기 심, 해커 격자, 분신 스캔선
+        // 2) 빛: 픽셀, 고리, 번쩍임, 칼자국·검기, 전기 줄기, 해커 격자, 분신 스캔선
         {
             VertexConsumer vc = buffer.getBuffer(ModRenderTypes.FX_GLOW);
-            Vector3f lv = cam.getLeftVector(), uv = cam.getUpVector();
-            Vec3 left = new Vec3(lv.x(), lv.y(), lv.z()), up = new Vec3(uv.x(), uv.y(), uv.z());
             for (Pixel p : PIXELS) {
                 float k = (p.age + pt) / p.life;
                 float a = k < 0.6F ? 1F : 1F - (k - 0.6F) / 0.4F;
@@ -529,10 +627,10 @@ public class ClientImpactFx {
                 FxDraw.disk(vc, f.c(), toCam, f.radius() * (0.7 + 0.3 * k), 18, f.r(), f.g(), f.b(), f.alpha() * (1 - k));
             }
             for (Arc a : ARCS) {
-                drawArc(vc, a, t, pt);
+                drawArc(vc, a, t, pt, false);
             }
-            for (SlashLine s : SLASHES) {
-                drawSlash(vc, s, t, pt, true);
+            for (Bolt b : BOLTS) {
+                drawBolt(vc, b, t, pt);
             }
             for (Grid g : GRIDS) {
                 drawGrid(vc, g, t, pt);
@@ -552,58 +650,134 @@ public class ClientImpactFx {
         }
     }
 
-    // 초승달 검기: 몸 앞쪽 호를 따라 가운데 두껍고 양끝 가는 띠. 0.1초 만에 휘둘러지고 0.4초에 걸쳐 바깥으로 번지며 사라짐
-    private static void drawArc(VertexConsumer vc, Arc a, int t, float pt) {
-        float age = t - a.start() + pt;
-        float sweep = Mth.clamp(age / 2F, 0F, 1F);
-        float fade = 1F - Mth.clamp((age - 2F) / (ARC_LIFE - 2F), 0F, 1F);
+    // 휘두른 궤적: 호를 따라 가운데 두껍고 양끝 가는 띠. 칼끝이 지나간 데까지만 그려지고,
+    // 막 지나간 쪽이 밝고 지나온 꼬리 쪽은 흐림. 다 그어지면 짧게 사라짐.
+    // 띠는 항상 카메라를 향함 (2026-11-21: 예전엔 휘두르는 면에 납작하게 깔아서, 세로 베기는 휘두르는 사람 눈에
+    //  옆면만 보여 안 보였고 왼→오 베기는 기울어 이상하게 보였음). 궤적(곡선·방향)은 그대로
+    // tintPass = 어두운 그림자 층(도적·광전사), 아니면 빛 층. 스타일마다 굵기·색이 다름
+    private static void drawArc(VertexConsumer vc, Arc a, int t, float pt, boolean tintPass) {
+        boolean hasTint = a.style() == STYLE_DOJUK || a.style() == STYLE_AXE;
+        if (tintPass && !hasTint) {
+            return;
+        }
+        float age = t - a.start() - a.delay() + pt;
+        if (age < 0F) {
+            return;
+        }
+        float prog = a.from() + (1F - a.from()) * Mth.clamp(age / a.sweep(), 0F, 1F);
+        float fade = 1F - Mth.clamp((age - a.sweep()) / Math.max(1F, a.life() - a.sweep()), 0F, 1F);
         if (fade <= 0F) {
             return;
         }
-        double radius = 1.55 + 0.35 * Mth.clamp(age / ARC_LIFE, 0F, 1F);
-        double th0 = Math.toRadians(-75), th1 = Math.toRadians(75);
-        int segs = 24;
+        double width, growth;   // 가장 굵은 가운데 두께 (2026-11-21 사용자 "두께는 얇게" → 절반쯤으로, 도끼만 조금 더 굵게)
+        switch (a.style()) {
+            case STYLE_ULT -> { width = 0.2; growth = 0.35; }
+            case STYLE_AXE -> { width = 0.26; growth = 0.12; }
+            case STYLE_HACKER -> { width = 0.15; growth = 0.15; }
+            case STYLE_DOJUK -> { width = 0.18; growth = 0.0; }    // 2026-11-22 "두께 1.4배"(0.13 → 0.18), 퍼지며 몸속으로 들어가지 않게 0
+            default -> { width = 0.12; growth = 0.15; }
+        }
+        double radius = a.radius() + growth * Mth.clamp(age / a.life(), 0F, 1F);
+        double span = Math.abs(a.theta1() - a.theta0());
+        int segs = Math.max(16, (int) (span / Math.toRadians(5)));
         for (int i = 0; i < segs; i++) {
             double k0 = (double) i / segs, k1 = (double) (i + 1) / segs;
-            if (k0 > sweep) {
+            if (k0 > prog) {
                 break;
             }
-            k1 = Math.min(k1, sweep);
-            double a0 = th0 + (th1 - th0) * k0, a1 = th0 + (th1 - th0) * k1;
-            double w0 = 0.42 * Math.pow(Math.sin(Math.PI * k0), 0.8), w1 = 0.42 * Math.pow(Math.sin(Math.PI * k1), 0.8);
-            Vec3 d0 = a.fwd().scale(Math.cos(a0)).add(a.side().scale(Math.sin(a0)));
-            Vec3 d1 = a.fwd().scale(Math.cos(a1)).add(a.side().scale(Math.sin(a1)));
-            Vec3 o0 = a.pivot().add(d0.scale(radius)), o1 = a.pivot().add(d1.scale(radius));
-            Vec3 i0 = a.pivot().add(d0.scale(radius - w0)), i1 = a.pivot().add(d1.scale(radius - w1));
-            FxDraw.quad(vc, i0, o0, o1, i1, 0.25F, 0.55F, 1.0F, 0.55F * fade);                     // 바깥 푸른 빛
-            Vec3 c0 = a.pivot().add(d0.scale(radius - w0 * 0.3)), c1 = a.pivot().add(d1.scale(radius - w1 * 0.3));
-            FxDraw.quad(vc, c0, o0, o1, c1, 0.8F, 0.92F, 1.0F, 0.85F * fade);                      // 날 끝 하얀 심
+            k1 = Math.min(k1, prog);
+            if (a.style() == STYLE_HACKER && (i + a.start()) % 5 == 4) {
+                continue;   // 해커: 군데군데 끊긴 디지털 칼자국
+            }
+            float trail0 = (float) (0.35 + 0.65 * k0 / prog), trail1 = (float) (0.35 + 0.65 * k1 / prog);   // 막 지나간 쪽이 밝음
+            double a0 = a.theta0() + (a.theta1() - a.theta0()) * k0, a1 = a.theta0() + (a.theta1() - a.theta0()) * k1;
+            double w0 = width * Math.pow(Math.sin(Math.PI * k0), 0.8), w1 = width * Math.pow(Math.sin(Math.PI * k1), 0.8);
+            Vec3 d0 = a.fwd().scale(Math.cos(a0)).add(a.axis().scale(Math.sin(a0)));
+            Vec3 d1 = a.fwd().scale(Math.cos(a1)).add(a.axis().scale(Math.sin(a1)));
+            double r = radius;
+            if (a.style() == STYLE_HACKER) {   // 칸마다 살짝 어긋남 (화면 깨진 느낌)
+                r += ((i * 7919 + a.start()) % 3 - 1) * 0.05;
+            }
+            Vec3 p0 = a.pivot().add(d0.scale(r)), p1 = a.pivot().add(d1.scale(r));   // 칼끝이 지나간 길
+            float f0 = fade * trail0, f1 = fade * trail1;
+            switch (a.style()) {
+                case STYLE_DOJUK -> {
+                    if (tintPass) {
+                        FxDraw.ribbon(vc, p0, p1, w0, w1, 0.12F, 0.04F, 0.18F, 0.82F * f0, 0.82F * f1);           // 검보라 그림자
+                    } else {
+                        FxDraw.ribbon(vc, p0, p1, w0 * 0.22, w1 * 0.22, 0.8F, 0.55F, 1.0F, 0.9F * f0, 0.9F * f1);  // 보라 날 끝
+                    }
+                }
+                case STYLE_AXE -> {
+                    if (tintPass) {
+                        FxDraw.ribbon(vc, p0, p1, w0, w1, 0.32F, 0.02F, 0.02F, 0.55F * f0, 0.55F * f1);           // 어두운 핏빛 바탕
+                    } else {
+                        FxDraw.ribbon(vc, p0, p1, w0 * 0.85, w1 * 0.85, 0.9F, 0.1F, 0.06F, 0.55F * f0, 0.55F * f1); // 붉은 빛
+                        FxDraw.ribbon(vc, p0, p1, w0 * 0.25, w1 * 0.25, 1.0F, 0.45F, 0.2F, 0.95F * f0, 0.95F * f1); // 주황빛 날 끝
+                    }
+                }
+                case STYLE_HACKER -> {
+                    FxDraw.ribbon(vc, p0, p1, w0, w1, 0.2F, 1.0F, 0.45F, 0.5F * f0, 0.5F * f1);
+                    FxDraw.ribbon(vc, p0, p1, w0 * 0.3, w1 * 0.3, 0.75F, 1.0F, 0.8F, 0.85F * f0, 0.85F * f1);
+                }
+                default -> {   // 검사 평타·검사 궁: 푸른 빛 + 하얀 날 끝
+                    FxDraw.ribbon(vc, p0, p1, w0, w1, 0.25F, 0.55F, 1.0F, 0.55F * f0, 0.55F * f1);
+                    FxDraw.ribbon(vc, p0, p1, w0 * 0.3, w1 * 0.3, 0.8F, 0.92F, 1.0F, 0.85F * f0, 0.85F * f1);
+                }
+            }
         }
     }
 
-    // 베기 선 (평타 타격): 맞은 자리를 비스듬히 가로지르는 짧은 선 — 0.1초에 그어지고 사라짐
-    private static void drawSlash(VertexConsumer vc, SlashLine s, int t, float pt, boolean glow) {
-        float age = t - s.start() + pt;
-        float draw = Mth.clamp(age / 1.5F, 0F, 1F);
-        float fade = 1F - Mth.clamp((age - 2F) / (SLASH_LIFE - 2F), 0F, 1F);
+    // 사이보그 주먹 전기 줄기: 맞은 자리에서 주먹 방향에 수직으로 4갈래, 0.05초마다 모양이 바뀌며 짧아짐
+    private static void drawBolt(VertexConsumer vc, Bolt b, int t, float pt) {
+        float age = t - b.start() + pt;
+        float fade = 1F - Mth.clamp(age / b.life(), 0F, 1F);
         if (fade <= 0F) {
             return;
         }
-        Vec3 from = s.c().subtract(s.u().scale(s.len() / 2));
-        Vec3 to = from.add(s.u().scale(s.len() * draw));
-        int segs = 8;
-        for (int i = 0; i < segs; i++) {
-            double k0 = (double) i / segs, k1 = (double) (i + 1) / segs;
-            Vec3 p0 = from.add(to.subtract(from).scale(k0)), p1 = from.add(to.subtract(from).scale(k1));
-            double w0 = Math.pow(Math.sin(Math.PI * k0), 0.7), w1 = Math.pow(Math.sin(Math.PI * k1), 0.7);
-            if (!glow) {
-                FxDraw.ribbon(vc, p0, p1, 0.2 * w0, 0.2 * w1, 0.12F, 0.04F, 0.18F, 0.85F * fade, 0.85F * fade);
-            } else if (s.dark()) {
-                FxDraw.ribbon(vc, p0, p1, 0.05 * w0, 0.05 * w1, 0.8F, 0.55F, 1.0F, fade, fade);        // 도적: 보라 심
-            } else {
-                FxDraw.ribbon(vc, p0, p1, 0.18 * w0, 0.18 * w1, 0.25F, 0.55F, 1.0F, 0.6F * fade, 0.6F * fade);   // 검사: 푸른 빛
-                FxDraw.ribbon(vc, p0, p1, 0.05 * w0, 0.05 * w1, 0.85F, 0.95F, 1.0F, fade, fade);
+        Vec3[] uv = FxDraw.basis(b.dir());
+        Random rng = new Random(b.seed() * 31L + (t - b.start()) * 977L);
+        for (int k = 0; k < 4; k++) {
+            double ang = Math.PI / 2 * k + rng.nextDouble() * 0.9;
+            Vec3 out = uv[0].scale(Math.cos(ang)).add(uv[1].scale(Math.sin(ang)));
+            double len = (0.45 + rng.nextDouble() * 0.4) * (0.6 + 0.4 * fade);
+            Vec3 prev = b.c();
+            int segs = 4;
+            for (int s = 1; s <= segs; s++) {
+                Vec3 p = b.c().add(out.scale(len * s / segs));
+                if (s < segs) {
+                    p = p.add(uv[0].scale((rng.nextDouble() - 0.5) * 0.14)).add(uv[1].scale((rng.nextDouble() - 0.5) * 0.14))
+                            .add(b.dir().scale((rng.nextDouble() - 0.5) * 0.1));
+                }
+                FxDraw.ribbon(vc, prev, p, 0.08, 0.3F, 0.85F, 1.0F, 0.45F * fade);   // 청록 번짐
+                FxDraw.ribbon(vc, prev, p, 0.025, 0.85F, 1.0F, 1.0F, 0.95F * fade);  // 하얀 심
+                prev = p;
             }
+        }
+    }
+
+    // 해커 낫 깨진 화면 조각: 맞은 자리 주변 초록·흰·검은 사각형이 0.1초마다 자리를 바꾸며 깜빡이다 사라짐
+    private static void drawGlitch(VertexConsumer vc, Glitch g, int t, Vec3 left, Vec3 up) {
+        float k = Mth.clamp((float) (t - g.start()) / g.life(), 0F, 1F);
+        if (k >= 1F) {
+            return;
+        }
+        Random rng = new Random(g.seed() * 131L + ((t - g.start()) / 2) * 7349L);
+        float[][] colors = {{0.2F, 1F, 0.45F}, {0.85F, 1F, 0.9F}, {0.02F, 0.06F, 0.03F}, {0.2F, 1F, 0.45F}};
+        int count = 6 + rng.nextInt(4);
+        for (int i = 0; i < count; i++) {
+            Vec3 c = g.c().add((rng.nextDouble() - 0.5) * 1.0, (rng.nextDouble() - 0.5) * 0.9, (rng.nextDouble() - 0.5) * 1.0);
+            double bw = 0.05 + rng.nextDouble() * 0.22, bh = 0.025 + rng.nextDouble() * 0.07;
+            float[] col = colors[rng.nextInt(colors.length)];
+            Vec3 lw = left.scale(bw / 2), uh = up.scale(bh / 2);
+            FxDraw.quad(vc, c.add(lw).subtract(uh), c.subtract(lw).subtract(uh), c.subtract(lw).add(uh), c.add(lw).add(uh),
+                    col[0], col[1], col[2], 0.85F * (1F - k));
+        }
+        if (rng.nextFloat() < 0.5F) {   // 가끔 가로지르는 노이즈 띠
+            Vec3 c = g.c().add(0, (rng.nextDouble() - 0.5) * 0.8, 0);
+            Vec3 lw = left.scale(0.55), uh = up.scale(0.02 + rng.nextDouble() * 0.03);
+            FxDraw.quad(vc, c.add(lw).subtract(uh), c.subtract(lw).subtract(uh), c.subtract(lw).add(uh), c.add(lw).add(uh),
+                    0.2F, 1F, 0.45F, 0.6F * (1F - k));
         }
     }
 

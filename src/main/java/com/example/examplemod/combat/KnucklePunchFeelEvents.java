@@ -2,7 +2,6 @@ package com.example.examplemod.combat;
 
 import com.example.examplemod.ExampleMod;
 import com.example.examplemod.item.PowerKnuckleItem;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -38,10 +37,7 @@ public class KnucklePunchFeelEvents {
         double iy = target.getY() + target.getBbHeight() * 0.6D;   // 가슴 높이
         double iz = target.getZ();
 
-        // 임팩트: 크리트 튐 + 기계 주먹 스파크 + 먼지 퍽
-        level.sendParticles(ParticleTypes.CRIT, ix, iy, iz, 8, 0.2D, 0.2D, 0.2D, 0.3D);
-        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, ix, iy, iz, 4, 0.15D, 0.15D, 0.15D, 0.2D);
-        level.sendParticles(ParticleTypes.POOF, ix, iy, iz, 2, 0.1D, 0.1D, 0.1D, 0.02D);
+        // 임팩트 그림은 HitFxEvents → 클라 ClientImpactFx (청록 충격파·전기 줄기, 2026-11-21 — 예전 크리트·스파크·먼지 파티클은 심심해서 교체)
 
         // 묵직한 "퍽" — 넉백 타격음 + 아주 작은 금속 울림 (기계 주먹)
         level.playSound(null, ix, iy, iz,

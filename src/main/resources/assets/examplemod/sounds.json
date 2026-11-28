@@ -80,5 +80,9 @@
   "buddha_impact": { "sounds": ["examplemod:skill/buddha_impact"] },
   "buddha_fade": { "sounds": ["examplemod:skill/buddha_fade"] },
   "clone_spawn": { "sounds": ["examplemod:skill/clone_spawn"] },
-  "clone_glitch": { "sounds": ["examplemod:skill/clone_glitch"] }
+  "clone_glitch": { "sounds": ["examplemod:skill/clone_glitch"] },
+
+  "hammer_spin": { "sounds": ["examplemod:skill/hammer_spin"] },
+  "dash": { "sounds": ["examplemod:skill/dash"] },
+  "guard_up": { "sounds": ["examplemod:skill/guard_up"] }
 }

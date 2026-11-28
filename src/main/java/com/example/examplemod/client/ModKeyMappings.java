@@ -40,4 +40,12 @@ public class ModKeyMappings {
         GLFW.GLFW_KEY_F,
         CATEGORY
 );
+
+    // 캐릭터 도움말: 누르는 동안 지금 캐릭터 설명 창 (2026-11-21, 기본 ` 키 — 조작 설정에서 바꿀 수 있음)
+    public static final KeyMapping CHARACTER_HELP_KEY = new KeyMapping(
+            "key.examplemod.character_help",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_GRAVE_ACCENT,
+            CATEGORY
+    );
 }

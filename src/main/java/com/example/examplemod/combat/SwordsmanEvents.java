@@ -295,8 +295,10 @@ public class SwordsmanEvents {
             return;   // 너무 잦은 요청은 무시 (조작 클라 방어)
         }
         LAST_ARC.put(player.getUUID(), now);
+        // 칼이 실제로 지나가는 순간 = 휘두르기 준비 동작(공격 쿨의 절반, Better Combat upswing 0.5) 뒤
+        int delay = Math.round(player.getCurrentItemAttackStrengthDelay() * 0.5F);
         ModMessages.sendToTrackingOnly(com.example.examplemod.network.FxS2CPacket.onEntity(
-                com.example.examplemod.network.FxS2CPacket.SWORD_ARC, player.getId(), 0, seed), player);
+                com.example.examplemod.network.FxS2CPacket.SWORD_ARC, player.getId(), delay, seed), player);
     }
 
     private static void endEnhance(ServerPlayer player) {

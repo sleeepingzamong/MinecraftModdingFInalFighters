@@ -70,7 +70,8 @@ public class SwordsmanUltFx {
         // 공격 쿨은 가만두면 계속 오르기만 하므로 조금이라도 내려가면 "휘두름" (연속 콤보처럼 쿨이 덜 찬 채 휘둘러도 잡힘)
         if (sameItem && lastScale - scale > 0.1F && held instanceof KatanaItem && !me.isSpectator() && isEnhanced(me)) {
             int seed = RNG.nextInt();
-            ClientImpactFx.addSwordArc(me, seed);
+            // 칼이 실제로 지나가는 순간(준비 동작 = 공격 쿨의 절반 뒤)에 맞춰, 지금 재생 중인 휘두르기 모션 모양대로
+            ClientImpactFx.addSwordArc(me, seed, Math.round(me.getCurrentItemAttackStrengthDelay() * 0.5F));
             ModMessages.sendToServer(new SwingFxC2SPacket(seed));
         }
         lastScale = scale;

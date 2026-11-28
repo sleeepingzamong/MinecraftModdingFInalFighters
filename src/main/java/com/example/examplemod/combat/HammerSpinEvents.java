@@ -147,9 +147,11 @@ public class HammerSpinEvents {
             }
         }
 
-        // 휘두르는 소리 + 데미지 반경 가장자리에 칼바람 파티클 링 (보이는 링 = 실제 판정 범위)
+        // 한 바퀴마다 묵직한 "후웅" (2026-11-22, 바닐라 휘두르기 소리 대신 — 높이를 살짝씩 달리해 기계적으로 안 들리게)
+        // + 데미지 반경 가장자리에 칼바람 파티클 링 (보이는 링 = 실제 판정 범위)
         level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.0F, 0.9F);
+                com.example.examplemod.registry.ModSounds.HAMMER_SPIN.get(), SoundSource.PLAYERS, 1.0F,
+                0.94F + player.getRandom().nextFloat() * 0.12F);
         for (int i = 0; i < 12; i++) {
             double angle = Math.PI * 2.0 * i / 12.0;
             level.sendParticles(ParticleTypes.SWEEP_ATTACK,

@@ -35,6 +35,8 @@ public class StatusSync {
     // 비트 번호 = 아래 TRACKED 순서 (클라도 이 번호로 읽음)
     public static final int STUNNED = 0, HACKED = 1, FRENZY = 2, RAMPAGE = 3, DOUBLE_HIT = 4, ENHANCE = 5,
             BUG_IGNORE = 6, COIN_SEVEN = 7, COIN_SKULL = 8, JACKPOT = 9, CURSED = 10;
+    // 효과가 아닌 상태 비트 (TRACKED 뒤 번호라 단계 배열과 안 섞임): 신전 가호 보호막 일반/God (BlessingEvents)
+    public static final int BLESS = 16, BLESS_GOD = 17;
 
     public static final List<RegistryObject<MobEffect>> TRACKED = List.of(
             ModEffects.STUNNED, ModEffects.HACKED, ModEffects.FRENZY, ModEffects.RAMPAGE, ModEffects.DOUBLE_HIT,
@@ -135,6 +137,12 @@ public class StatusSync {
                 mask |= 1 << i;
                 buf[n++] = (byte) Math.min(127, inst.getAmplifier());
             }
+        }
+        int bless = BlessingEvents.shieldState(entity);
+        if (bless == 1) {
+            mask |= 1 << BLESS;
+        } else if (bless == 2) {
+            mask |= 1 << BLESS_GOD;
         }
         int rage = entity instanceof ServerPlayer sp ? BerserkerEvents.getRage(sp) : 0;
         return new State(mask, Arrays.copyOf(buf, n), rage);

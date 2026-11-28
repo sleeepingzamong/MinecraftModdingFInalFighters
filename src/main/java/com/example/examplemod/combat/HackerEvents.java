@@ -45,7 +45,10 @@ public class HackerEvents {
     private static final int HACK_TICKS = 260;              // 시스템 해킹 지속 13초
     // =================================================
 
-    private static final Map<UUID, Deque<Vec3>> HISTORY = new HashMap<>();        // 최근 3초 위치 기록
+    // 최근 3초 위치 + 바라보던 방향 기록 (방향은 롤백 홀로그램을 그때 방향으로 그리는 데만 씀, 2026-11-21)
+    private record Snap(Vec3 pos, float yaw, float pitch) {}
+
+    private static final Map<UUID, Deque<Snap>> HISTORY = new HashMap<>();
     private static final Map<UUID, Long> BUG_IGNORE_UNTIL = new HashMap<>();      // 버그 무시 종료 시각
     private static final Map<UUID, Long> LAST_BLOCK_SOUND = new HashMap<>();      // 막아냄 소리 마지막 재생 시각 (중복 방지)
     private static final Map<UUID, Long> HACKED_UNTIL = new HashMap<>();          // 해킹당한 플레이어 (사망 시 조기 해제용)
@@ -55,14 +58,14 @@ public class HackerEvents {
 
     // ===== Z 롤백 =====
     public static void rollback(ServerPlayer player, ServerLevel level) {
-        Deque<Vec3> history = HISTORY.get(player.getUUID());
+        Deque<Snap> history = HISTORY.get(player.getUUID());
         if (history == null || history.isEmpty()) {
             Notice.fail(player, "위치 기록이 없습니다.");
             StaminaManager.recoverStamina(player, 1);   // 헛방이면 환불
             return;
         }
 
-        Vec3 past = history.peekFirst();   // 가장 오래된 기록 (≈3초 전)
+        Vec3 past = history.peekFirst().pos();   // 가장 오래된 기록 (≈3초 전). 도착해도 보는 방향은 지금 그대로
         Vec3 departure = player.position();
 
         // 떠난 자리에 글리치 잔상 예약 (0.5초 뒤 폭발 — 쫓아오던 적이 밟는 그림)
@@ -202,8 +205,8 @@ public class HackerEvents {
         long now = level.getGameTime();
 
         // 1) 위치 기록 (모든 플레이어 — 해커가 아니어도 부담 없는 수준)
-        Deque<Vec3> history = HISTORY.computeIfAbsent(player.getUUID(), k -> new ArrayDeque<>());
-        history.addLast(player.position());
+        Deque<Snap> history = HISTORY.computeIfAbsent(player.getUUID(), k -> new ArrayDeque<>());
+        history.addLast(new Snap(player.position(), player.getYRot(), player.getXRot()));
         while (history.size() > ROLLBACK_HISTORY_TICKS + 1) {
             history.removeFirst();
         }
@@ -243,11 +246,37 @@ public class HackerEvents {
         if (hackedUntil != null && now >= hackedUntil) {
             HACKED_UNTIL.remove(player.getUUID());
         }
+
+        // 4) 롤백 도착 자리 홀로그램 (2026-11-21, 에코 궁처럼): Z를 쓸 수 있을 때만, 모두에게 "지금 Z를 쓰면 돌아갈 자리"를 알려 줌
+        updateRollbackGhost(player, history, now);
+    }
+
+    private static final java.util.Set<UUID> GHOST_SHOWN = new java.util.HashSet<>();   // 홀로그램을 켜 둔 해커
+
+    private static void updateRollbackGhost(ServerPlayer player, Deque<Snap> history, long now) {
+        boolean hacker = PlayerCharacterManager.getCharacter(player) == CharacterType.HACKER;
+        boolean ready = hacker && player.isAlive() && !player.isSpectator() && !history.isEmpty()
+                && player.getCapability(com.example.examplemod.capability.PlayerCombatDataProvider.PLAYER_COMBAT_DATA)
+                .map(d -> now >= d.getSkillReadyTick(SkillType.SKILL_1)).orElse(false);
+        if (ready) {
+            if (now % 2 == 0 || !GHOST_SHOWN.contains(player.getUUID())) {
+                Snap target = history.peekFirst();   // rollback()이 실제로 보내는 자리와 같음 + 그때 바라보던 방향
+                ModMessages.sendToTrackingAndSelf(new com.example.examplemod.network.FxS2CPacket(
+                        com.example.examplemod.network.FxS2CPacket.ROLLBACK_GHOST, player.getId(),
+                        target.pos().x, target.pos().y, target.pos().z, target.yaw(), target.pitch(), 0,
+                        history.size() - 1, 1), player);   // duration = 그 자리가 몇 틱 전 것인지 (클라가 같은 때의 동작을 꺼냄)
+                GHOST_SHOWN.add(player.getUUID());
+            }
+        } else if (GHOST_SHOWN.remove(player.getUUID())) {
+            ModMessages.sendToTrackingAndSelf(com.example.examplemod.network.FxS2CPacket.onEntity(
+                    com.example.examplemod.network.FxS2CPacket.ROLLBACK_GHOST, player.getId(), 0, 0), player);
+        }
     }
 
     // 로그아웃·리스폰 시 상태 정리
     public static void clear(ServerPlayer player) {
         HISTORY.remove(player.getUUID());
+        GHOST_SHOWN.remove(player.getUUID());   // 다음 틱에 Z 상태를 보고 다시 켜거나(쓸 수 있으면) 그대로 둠
         BUG_IGNORE_UNTIL.remove(player.getUUID());
         PENDING_GLITCH.removeIf(bomb -> bomb.owner().equals(player.getUUID()));
         if (HACKED_UNTIL.remove(player.getUUID()) != null) {
