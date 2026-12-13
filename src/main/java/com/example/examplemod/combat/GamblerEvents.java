@@ -161,35 +161,28 @@ public class GamblerEvents {
             caster.setInvulnerable(true);
             target.setInvulnerable(true);
 
-            // 검은 유리 돔 (공기인 칸만 채우고 위치 기록 → 끝나면 복원)
+            // 제3자는 돔 밖으로 밀어냄 (둘만의 결계) — 돔을 세우기 전에 먼저 옮김 (유리가 길 검사를 가리지 않게)
+            // 2026-12-13: 예전엔 "바깥 방향 12칸 지점이 비었나"만 봐서, 맵 외벽 근처에 있던 사람이 벽 너머(맵 밖)로 나가졌음.
+            //  이제 서 있던 자리에서 옮길 자리까지 벽에 안 막혀야만 옮기고, 막혔으면 돔 둘레를 따라 다른 방향 자리를 찾음.
             Vec3 domeCenter = center.add(0, 1, 0);
-            buildDome(level, domeCenter, data, caster);
-
-            // 제3자는 돔 밖으로 밀어냄 (둘만의 결계)
             for (LivingEntity bystander : level.getEntitiesOfClass(LivingEntity.class,
                     new AABB(domeCenter, domeCenter).inflate(DOME_RADIUS + 0.5),
                     e -> e != caster && e != target && e.isAlive())) {
                 Vec3 out = new Vec3(bystander.getX() - center.x, 0, bystander.getZ() - center.z);
                 out = out.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : out.normalize();
-                double px = center.x + out.x * (DOME_RADIUS + 2);
-                double pz = center.z + out.z * (DOME_RADIUS + 2);
-                // 밀려날 자리가 벽 안이면 위로 2칸까지 올려보고, 다 막혔으면 옮기지 않음 (벽뚫 방지)
-                double safeY = Double.NaN;
-                for (int dy = 0; dy <= 2; dy++) {
-                    if (isFree(level, bystander, px, bystander.getY() + dy, pz)) {
-                        safeY = bystander.getY() + dy;
-                        break;
-                    }
-                }
-                if (Double.isNaN(safeY)) {
-                    continue;
+                Vec3 spot = findBystanderSpot(level, bystander, center, out);
+                if (spot == null) {
+                    continue;   // 벽에 안 막힌 자리가 하나도 없으면 옮기지 않음 (벽뚫 방지)
                 }
                 if (bystander instanceof ServerPlayer sp) {
-                    sp.teleportTo(level, px, safeY, pz, sp.getYRot(), sp.getXRot());
+                    sp.teleportTo(level, spot.x, spot.y, spot.z, sp.getYRot(), sp.getXRot());
                 } else {
-                    bystander.teleportTo(px, safeY, pz);
+                    bystander.teleportTo(spot.x, spot.y, spot.z);
                 }
             }
+
+            // 검은 유리 돔 (공기인 칸만 채우고 위치 기록 → 끝나면 복원)
+            buildDome(level, domeCenter, data, caster);
 
             // 릴 3개: 마주보는 축의 수직 방향으로 나란히, 공중에
             Vec3 perp = new Vec3(-dir.z, 0, dir.x);
@@ -534,6 +527,42 @@ public class GamblerEvents {
     private static boolean isFree(ServerLevel level, LivingEntity entity, double x, double y, double z) {
         AABB box = entity.getDimensions(entity.getPose()).makeBoundingBox(x, y, z);
         return level.noCollision(entity, box);
+    }
+
+    // 제3자를 내보낼 자리 찾기: 돔 바깥(반경+2칸) 둘레에서, 원래 밀려날 방향부터 양옆으로 22.5도씩 돌려 가며 찾음.
+    // 조건: (1) 그 자리에 몸이 들어가고 (위로 2칸까지 올려봄) (2) 지금 서 있는 곳에서 그 자리까지 벽에 안 막힘.
+    // 없으면 null (옮기지 않음).
+    private static final double[] BYSTANDER_ANGLES = {
+            0, 22.5, -22.5, 45, -45, 67.5, -67.5, 90, -90, 112.5, -112.5, 135, -135, 157.5, -157.5, 180};
+
+    private static Vec3 findBystanderSpot(ServerLevel level, LivingEntity entity, Vec3 center, Vec3 out) {
+        for (double deg : BYSTANDER_ANGLES) {
+            Vec3 d = out.yRot((float) Math.toRadians(deg));
+            double px = center.x + d.x * (DOME_RADIUS + 2);
+            double pz = center.z + d.z * (DOME_RADIUS + 2);
+            for (int dy = 0; dy <= 2; dy++) {
+                double py = entity.getY() + dy;
+                if (isFree(level, entity, px, py, pz) && pathClear(level, entity, px, py, pz)) {
+                    return new Vec3(px, py, pz);
+                }
+            }
+        }
+        return null;
+    }
+
+    // 지금 자리 → 옮길 자리 사이가 블록(투명 방벽 포함)에 안 막혔는지: 허리 높이·눈높이 두 줄을 그어 봄
+    private static boolean pathClear(ServerLevel level, LivingEntity entity, double x, double y, double z) {
+        for (double h : new double[] {1.0, entity.getEyeHeight()}) {
+            Vec3 from = new Vec3(entity.getX(), entity.getY() + h, entity.getZ());
+            Vec3 to = new Vec3(x, y + h, z);
+            if (level.clip(new net.minecraft.world.level.ClipContext(from, to,
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE, entity)).getType()
+                    != net.minecraft.world.phys.HitResult.Type.MISS) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // 원하는 배치 지점이 벽 안이면 중심 쪽으로 0.5칸씩 당기고(중심 1칸 앞까지),

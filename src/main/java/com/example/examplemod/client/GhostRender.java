@@ -71,13 +71,13 @@ public final class GhostRender {
                                              float r, float g, float b, float a) {
         RenderType skinType = RenderType.entityTranslucent(skin);   // PlayerModel이 쓰는 렌더 타입 (같은 객체로 캐시됨)
         VertexConsumer tinted = new Tinted(buffers.getBuffer(ModRenderTypes.ghost(skin)), r, g, b, a);
-        return type -> type == skinType ? tinted : Noop.INSTANCE;
+        return type -> type == skinType ? tinted : new Noop();
     }
 
     // 손에 든 아이템(블록 아틀라스 그림을 쓰는 판)만 빛나는 색으로 덧그림, 나머지(몸·갑옷·이름표)는 버림
     public static MultiBufferSource itemGlowOnly(MultiBufferSource buffers, float r, float g, float b, float a) {
         VertexConsumer glow = new Tinted(buffers.getBuffer(ModRenderTypes.ITEM_GLOW), r, g, b, a);
-        return type -> isAtlasType(type) ? glow : Noop.INSTANCE;
+        return type -> isAtlasType(type) ? glow : new Noop();
     }
 
     // 렌더 타입이 블록 아틀라스(아이템 모델 그림)를 쓰는지 — 이름표·스킨·갑옷 그림은 아님. 타입마다 한 번만 문자열 검사
@@ -159,8 +159,10 @@ public final class GhostRender {
     }
 
     // 아무것도 안 그리는 정점 소비자 (갑옷·아이템·이름표 버리기)
+    // 주의: 하나를 돌려쓰면 안 됨 — 인챈트 반짝임이 있는 아이템은 바닐라가 "반짝임 버퍼 + 아이템 버퍼"를
+    //  한 쌍으로 묶는데(VertexMultiConsumer), 둘이 같은 객체면 "Duplicate delegates"로 게임이 꺼짐 (2026-12-13 크래시).
+    //  그래서 버퍼를 달라고 할 때마다 새로 만들어 줌.
     private static final class Noop implements VertexConsumer {
-        static final Noop INSTANCE = new Noop();
 
         @Override
         public void vertex(float x, float y, float z, float red, float green, float blue, float alpha,

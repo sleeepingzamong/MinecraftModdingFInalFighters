@@ -244,6 +244,15 @@ public class ModMessages {
                 SwingFxC2SPacket::new,
                 SwingFxC2SPacket::handle
         );
+
+        // 맵 번호 (맵 도움말용, 2026-12-13)
+        INSTANCE.registerMessage(
+                packetId++,
+                MapS2CPacket.class,
+                MapS2CPacket::encode,
+                MapS2CPacket::new,
+                MapS2CPacket::handle
+        );
     }
 
     // 한 지점 근처(반경 radius칸)의 모든 클라이언트에게 — 순간이동 도착지처럼 아직 추적 목록이 안 바뀐 자리의 연출용

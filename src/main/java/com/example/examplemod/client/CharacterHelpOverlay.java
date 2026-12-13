@@ -77,8 +77,13 @@ public final class CharacterHelpOverlay {
     }
 
     // 한 줄 (아이콘·배지·이름·오른쪽 글·설명 줄들)
+    // custom: 따로 그리는 아이콘 (맵 안내용, null이면 icon → item → ★ 순서)
     private record Row(ResourceLocation icon, ItemStack item, String badge, String name, String right,
-                       List<FormattedCharSequence> desc) {
+                       List<FormattedCharSequence> desc, @javax.annotation.Nullable MapHelp.Icon custom) {
+        Row(ResourceLocation icon, ItemStack item, String badge, String name, String right, List<FormattedCharSequence> desc) {
+            this(icon, item, badge, name, right, desc, null);
+        }
+
         int height() {
             return Math.max(ICON + 4, 14 + desc.size() * LINE_H);
         }
@@ -88,7 +93,12 @@ public final class CharacterHelpOverlay {
         int pw = Math.min(PANEL_W, width - 16);
         String footer = "[" + keyName(ModKeyMappings.CHARACTER_HELP_KEY) + "] 키를 떼면 닫혀요";
         CharacterHelp.Info info = CharacterHelp.get(type);
-        if (info == null) {   // 캐릭터를 아직 안 고름
+        if (info == null) {   // 캐릭터를 아직 안 고름 → 맵이 정해져 있으면 맵 안내, 아니면 한 줄 알림
+            MapHelp.Info map = MapHelp.get(ClientMapData.get());
+            if (map != null) {
+                renderMap(g, font, map, pw, footer, width, height);
+                return;
+            }
             String msg = "아직 캐릭터를 고르지 않았어요";
             int w = Math.max(font.width(msg), font.width(footer)) + PAD * 2;
             int x = (width - w) / 2, y = height / 2 - 30;
@@ -114,6 +124,55 @@ public final class CharacterHelpOverlay {
         rows.add(skillRow(font, id + "_ult", keyName(ModKeyMappings.ULTIMATE_KEY), info.ult(),
                 info.ult().cooldown() != null ? info.ult().cooldown() : "궁극기 게이지", descW));
 
+        String stats = "체력 " + fmt(CharacterStats.getMaxHealth(type)) + "  ·  스태미나 " + CharacterStats.getMaxStamina(type)
+                + "  ·  무기: " + info.weaponName();
+        ResourceLocation portrait = new ResourceLocation(ExampleMod.MODID, "textures/gui/select/portrait_" + id + ".png");
+        int charColor = info.color();
+        drawPanel(g, font, width, height, pw, charColor, rows, footer, (px, py) -> {
+            // 머리: 초상화 + 이름 + 체력·스태미나·무기
+            g.blit(portrait, px + PAD + 1, py + 7, 0, 0, 32, 32, 32, 32);
+            g.renderOutline(px + PAD, py + 6, 34, 34, 0xA0000000 | charColor);
+            drawTitle(g, font, type.getDisplayName(), px + 50, py + 8);
+            g.drawString(font, stats, px + 50, py + 30, DESC, true);
+        });
+    }
+
+    // 맵 안내 (캐릭터를 안 골랐을 때): 머리에 맵 이름, 아래에 기믹 줄들 — 캐릭터 도움말과 같은 틀
+    private static void renderMap(GuiGraphics g, Font font, MapHelp.Info map, int pw, String footer, int width, int height) {
+        int descW = pw - TEXT_X - PAD;
+        List<Row> rows = new ArrayList<>();
+        for (MapHelp.Entry e : map.entries()) {
+            rows.add(new Row(null, ItemStack.EMPTY, "", e.name(), "", wrap(font, e.desc(), descW), e.icon()));
+        }
+        drawPanel(g, font, width, height, pw, map.color(), rows, footer, (px, py) -> {
+            g.fill(px + PAD + 1, py + 7, px + PAD + 33, py + 39, 0x50000000);
+            g.renderOutline(px + PAD, py + 6, 34, 34, 0xA0000000 | map.color());
+            g.pose().pushPose();   // 맵 아이콘 (아이템 그림 2배)
+            g.pose().translate(px + PAD + 1, py + 7, 0);
+            g.pose().scale(2F, 2F, 1F);
+            g.renderItem(new ItemStack(map.icon()), 0, 0);
+            g.pose().popPose();
+            drawTitle(g, font, map.name(), px + 50, py + 8);
+            g.drawString(font, "맵 안내  ·  캐릭터를 고르면 캐릭터 도움말로 바뀌어요", px + 50, py + 30, DESC, true);
+        });
+    }
+
+    // 머리 부분 그리기 (창 왼쪽 위 좌표를 받아서)
+    private interface Header {
+        void draw(int px, int py);
+    }
+
+    private static void drawTitle(GuiGraphics g, Font font, String title, int x, int y) {
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        g.pose().scale(2F, 2F, 1F);
+        g.drawString(font, title, 0, 0, TEXT, true);
+        g.pose().popPose();
+    }
+
+    // 창 틀(바탕·테두리·머리·줄들·아랫글) — 캐릭터 도움말과 맵 안내가 같이 씀
+    private static void drawPanel(GuiGraphics g, Font font, int width, int height, int pw, int color,
+                                  List<Row> rows, String footer, Header header) {
         int headerH = HEADER_H, footerH = 14;
         int bodyH = 0;
         for (Row r : rows) {
@@ -122,7 +181,6 @@ public final class CharacterHelpOverlay {
         int ph = headerH + 6 + bodyH + footerH;
         int px = (width - pw) / 2;
         int py = Math.max(4, (height - ph) / 2 - 6);
-        int color = info.color();
 
         // 화면보다 길면(GUI 크기가 크거나 창이 작을 때) 화면 가운데를 기준으로 통째로 줄여서 맞춤.
         // 글자 한 칸이 화면 픽셀 정수 배가 되는 배율로만 줄임 (예: GUI 4배 → 0.75 = 3배) — 소수 배율은 글씨가 뭉개짐
@@ -146,18 +204,8 @@ public final class CharacterHelpOverlay {
         g.fill(px, py, px + pw, py + 2, 0xC8000000 | color);
         g.renderOutline(px, py, pw, ph, 0x5A000000 | color);
 
-        // ----- 머리: 초상화 + 이름 + 체력·스태미나·무기 -----
-        ResourceLocation portrait = new ResourceLocation(ExampleMod.MODID, "textures/gui/select/portrait_" + id + ".png");
-        g.blit(portrait, px + PAD + 1, py + 7, 0, 0, 32, 32, 32, 32);
-        g.renderOutline(px + PAD, py + 6, 34, 34, 0xA0000000 | color);
-        g.pose().pushPose();
-        g.pose().translate(px + 50, py + 8, 0);
-        g.pose().scale(2F, 2F, 1F);
-        g.drawString(font, type.getDisplayName(), 0, 0, TEXT, true);
-        g.pose().popPose();
-        String stats = "체력 " + fmt(CharacterStats.getMaxHealth(type)) + "  ·  스태미나 " + CharacterStats.getMaxStamina(type)
-                + "  ·  무기: " + info.weaponName();
-        g.drawString(font, stats, px + 50, py + 30, DESC, true);
+        // ----- 머리 -----
+        header.draw(px, py);
         g.fill(px + PAD, py + headerH, px + pw - PAD, py + headerH + 1, 0x28FFFFFF);
 
         // ----- 줄들 -----
@@ -168,19 +216,24 @@ public final class CharacterHelpOverlay {
             int ix = px + PAD + 2;
             g.fill(ix - 1, y - 1, ix + ICON + 1, y + ICON + 1, 0x50000000);
             g.renderOutline(ix - 1, y - 1, ICON + 2, ICON + 2, 0x32FFFFFF);
-            if (r.icon() != null) {
+            if (r.custom() != null) {
+                r.custom().draw(g, ix, y);
+            } else if (r.icon() != null) {
                 g.blit(r.icon(), ix, y, ICON, ICON, 0, 0, 128, 128, 128, 128);
             } else if (!r.item().isEmpty()) {
                 g.renderItem(r.item(), ix + 4, y + 4);
             } else {   // 패시브: 아이콘 대신 별 표시
                 g.drawString(font, "★", ix + 8, y + 8, 0xFF000000 | color, true);
             }
-            int bx = px + 40;
-            int bw = Math.max(11, font.width(r.badge()) + 4);
-            g.fill(bx, y + 1, bx + bw, y + 12, 0x96000000);
-            g.renderOutline(bx, y + 1, bw, 11, 0x8CFFFFFF);
-            g.drawString(font, r.badge(), bx + (bw - font.width(r.badge())) / 2 + 1, y + 3, TEXT, true);
-            int nx = Math.max(px + TEXT_X, bx + bw + 4);
+            int nx = px + 40;   // 배지(키·평타·패시브)가 없는 줄(맵 안내)은 이름이 바로 옴
+            if (!r.badge().isEmpty()) {
+                int bx = px + 40;
+                int bw = Math.max(11, font.width(r.badge()) + 4);
+                g.fill(bx, y + 1, bx + bw, y + 12, 0x96000000);
+                g.renderOutline(bx, y + 1, bw, 11, 0x8CFFFFFF);
+                g.drawString(font, r.badge(), bx + (bw - font.width(r.badge())) / 2 + 1, y + 3, TEXT, true);
+                nx = Math.max(px + TEXT_X, bx + bw + 4);
+            }
             g.drawString(font, r.name(), nx, y + 3, TEXT, true);
             if (!r.right().isEmpty()) {
                 g.drawString(font, r.right(), px + pw - PAD - font.width(r.right()), y + 3, DIM, true);
