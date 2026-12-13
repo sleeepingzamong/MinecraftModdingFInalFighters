@@ -84,5 +84,10 @@
 
   "hammer_spin": { "sounds": ["examplemod:skill/hammer_spin"] },
   "dash": { "sounds": ["examplemod:skill/dash"] },
-  "guard_up": { "sounds": ["examplemod:skill/guard_up"] }
+  "guard_up": { "sounds": ["examplemod:skill/guard_up"] },
+
+  "blackjack_burst": { "sounds": ["examplemod:skill/blackjack_burst"] },
+  "dojuk_mark": { "sounds": ["examplemod:skill/dojuk_mark"] },
+  "phoenix_ignite": { "sounds": ["examplemod:skill/phoenix_ignite"] },
+  "skill_fail": { "sounds": ["examplemod:skill/skill_fail"] }
 }

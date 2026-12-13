@@ -673,6 +673,9 @@ public class GamblerEvents {
                 // 💥 블랙잭! (직전 총알의 무적시간을 풀어 보너스가 온전히 들어가게)
                 target.invulnerableTime = 0;
                 target.hurt(shooter.damageSources().playerAttack(shooter), BLACKJACK_DAMAGE);
+                // 살이 찢어지며 터지는 소리 (2026-12-13 — 예전엔 이펙트만 있고 소리는 피격음뿐이었음)
+                level.playSound(null, target.getX(), target.getY() + target.getBbHeight() / 2.0, target.getZ(),
+                        com.example.examplemod.registry.ModSounds.BLACKJACK_BURST.get(), net.minecraft.sounds.SoundSource.PLAYERS, 1.4F, 1.0F);
                 level.sendParticles(ParticleTypes.EXPLOSION,
                         target.getX(), target.getY() + target.getBbHeight() / 2.0, target.getZ(),
                         3, 0.3, 0.3, 0.3, 0.0);

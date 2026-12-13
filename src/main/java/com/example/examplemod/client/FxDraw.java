@@ -3,8 +3,10 @@ package com.example.examplemod.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
@@ -28,6 +30,18 @@ final class FxDraw {
 
     static Vec3 camera() {
         return cam;
+    }
+
+    // 지금 화면에 실제로 그려지는 범위(시야 상자) — 화면 밖 연출을 건너뛸 때 씀 (2026-12-13 최적화).
+    // frustum.isVisible(월드 좌표 상자)가 false면 그 상자는 화면에 전혀 안 걸림.
+    // 이벤트의 getFrustum()을 안 쓰는 이유: 그건 지형·엔티티 컬링용이라 피격 기울임(맞으면 화면이 최대 14도 기움)·
+    // 걷기 흔들림·멀미 일그러짐이 빠져 있어서, 맞는 순간 화면 가장자리에 들어온 연출이 잠깐 사라질 수 있음.
+    // 여기서는 연출을 그릴 때 쓰는 행렬(시점 회전 + 진짜 투영)을 그대로 써서 "화면에 걸리는가"가 정확히 맞음
+    static Frustum viewFrustum(RenderLevelStageEvent event) {
+        Vec3 c = event.getCamera().getPosition();
+        Frustum frustum = new Frustum(event.getPoseStack().last().pose(), event.getProjectionMatrix());
+        frustum.prepare(c.x, c.y, c.z);
+        return frustum;
     }
 
     // ===== 위치+색 =====

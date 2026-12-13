@@ -103,6 +103,14 @@ public class ModSounds {
     public static final RegistryObject<SoundEvent> DASH = register("dash");
     public static final RegistryObject<SoundEvent> GUARD_UP = register("guard_up");
 
+    // ===== 사용자 지정 4곳 (2026-12-13, FxSoundLab fx5) =====
+    // 블랙잭 폭발·도적 표식 = 살이 찢어지는 소리, 깃털 명중 = 몸에 불이 붙는 소리, 스킬 실패 "뚝뚝"(본인만).
+    // (같은 날 시키지 않은 8곳까지 넣었다가 "말한 항목만" 지적을 받고 뺌 — 합성 코드는 FxSoundLab에 남아 있음)
+    public static final RegistryObject<SoundEvent> BLACKJACK_BURST = register("blackjack_burst");
+    public static final RegistryObject<SoundEvent> DOJUK_MARK = register("dojuk_mark");
+    public static final RegistryObject<SoundEvent> PHOENIX_IGNITE = register("phoenix_ignite");
+    public static final RegistryObject<SoundEvent> SKILL_FAIL = register("skill_fail");
+
     private static RegistryObject<SoundEvent> register(String name) {
         return SOUND_EVENTS.register(name,
                 () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ExampleMod.MODID, name)));

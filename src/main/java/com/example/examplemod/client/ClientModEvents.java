@@ -60,6 +60,10 @@ public class ClientModEvents {
         event.registerAboveAll("combat_hud", CombatHudOverlay.HUD);
         event.registerAboveAll("character_help", CharacterHelpOverlay.OVERLAY);   // [`] 누르는 동안 캐릭터 도움말 (맨 위)
 
+        // 스턴 "찌리릿": 스턴에 걸린 본인 화면 가장자리에 번개 + 걸리는 순간 번쩍 (2026-12-13)
+        event.registerBelowAll("stun_shock", (gui, guiGraphics, partialTick, width, height) ->
+                StunScreenFx.render(guiGraphics, partialTick, width, height));
+
         // 빈사 비네트: HUD 아래에 깔리는 붉은 화면 테두리 (심장박동에 맞춰 펄스)
         event.registerBelowAll("low_health_vignette", (gui, guiGraphics, partialTick, width, height) -> {
             float alpha = LowHealthEffects.vignetteAlpha(partialTick);

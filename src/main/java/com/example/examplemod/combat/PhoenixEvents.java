@@ -88,6 +88,16 @@ public class PhoenixEvents {
         applyBurn(attacker, target, false);
     }
 
+    // 깃털(Z) 명중: 몸에 불이 붙는 소리 + 화상 (2026-12-13 — 소리는 깃털 명중에만. 부채 평타·장판 화상은 소리 없음)
+    public static void applyFeatherBurn(ServerPlayer attacker, LivingEntity target) {
+        if (target.level() instanceof ServerLevel level) {
+            level.playSound(null, target.getX(), target.getY() + target.getBbHeight() * 0.6, target.getZ(),
+                    com.example.examplemod.registry.ModSounds.PHOENIX_IGNITE.get(), net.minecraft.sounds.SoundSource.PLAYERS,
+                    1.0F, 0.95F + level.getRandom().nextFloat() * 0.1F);
+        }
+        applyBurn(attacker, target, false);
+    }
+
     // 재적중 = 지속시간 갱신 (중첩 없음). 장판은 0.5초마다 갱신하므로 머무는 동안 계속 탄다
     public static void applyBurn(ServerPlayer attacker, LivingEntity target, boolean fromUltimate) {
         if (target.isAlliedTo(attacker) || !target.isAlive()) {

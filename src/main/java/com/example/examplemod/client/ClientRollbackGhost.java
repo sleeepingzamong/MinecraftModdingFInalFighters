@@ -16,6 +16,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.resources.ResourceLocation;
@@ -23,6 +24,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.WalkAnimationState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -75,6 +77,8 @@ public class ClientRollbackGhost {
     }
 
     private static final int POSE_KEEP = 80;   // 4초치 (서버 롤백 60틱 + 여유)
+    // 화면 밖 홀로그램을 건너뛸 때 쓰는 상자 (홀로그램 발밑 기준) — 몸(팔다리를 뻗거나 누운 자세 포함)과 발밑 원을 넉넉히 덮음
+    private static final double CULL_SIDE = 2.5, CULL_DOWN = 1.0, CULL_UP = 3.0;
 
     private static final Map<Integer, Ghost> GHOSTS = new HashMap<>();
     private static final Map<Integer, ArrayDeque<Pose>> POSES = new HashMap<>();   // 플레이어 id → 최근 몸 상태
@@ -283,6 +287,7 @@ public class ClientRollbackGhost {
         PoseStack ps = event.getPoseStack();
         Vec3 cam = event.getCamera().getPosition();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        Frustum frustum = null;   // 그릴 홀로그램이 있을 때만 만듦
 
         for (Map.Entry<Integer, Ghost> e : GHOSTS.entrySet()) {
             Ghost g = e.getValue();
@@ -294,6 +299,16 @@ public class ClientRollbackGhost {
             // 0.1초마다 오는 자리·방향 사이를 부드럽게 이어 줌
             float k = Mth.clamp((now - g.updatedAt + pt) / 2F, 0F, 1F);
             Vec3 pos = g.prev.lerp(g.cur, k);
+            // 화면 밖 홀로그램은 그리지 않음 (2026-12-13 최적화) — 홀로그램 하나는 플레이어를 통째로 한 번 더 그리는 거라
+            // 무거운데, 해커 본인 1인칭에선 3초 전 자리가 대개 등 뒤라 안 보임 (어차피 화면 밖이라 결과는 같음).
+            // 나타남/사라짐·걷는 모션은 틱에서 따로 갱신되므로, 다시 화면에 들어오면 끊김 없이 이어짐
+            if (frustum == null) {
+                frustum = FxDraw.viewFrustum(event);
+            }
+            if (!frustum.isVisible(new AABB(pos.x - CULL_SIDE, pos.y - CULL_DOWN, pos.z - CULL_SIDE,
+                    pos.x + CULL_SIDE, pos.y + CULL_UP, pos.z + CULL_SIDE))) {
+                continue;
+            }
             float yaw = Mth.rotLerp(k, g.prevYaw, g.curYaw);
             float pitch = Mth.lerp(k, g.prevPitch, g.curPitch);
             // 지금 몸과 거의 겹치면(3초 동안 가만히 있었으면) 흐리게 — 몸 안에 유령이 겹쳐 보이지 않게

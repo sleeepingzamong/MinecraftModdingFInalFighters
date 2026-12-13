@@ -125,7 +125,7 @@ public class SkillProjectileEntity extends ThrowableItemProjectile {
         if (this.getItem().is(ModItems.PHOENIX_FEATHER.get())
                 && victim instanceof LivingEntity living
                 && this.getOwner() instanceof ServerPlayer shooter) {
-            com.example.examplemod.combat.PhoenixEvents.applyBurn(shooter, living);
+            com.example.examplemod.combat.PhoenixEvents.applyFeatherBurn(shooter, living);   // 불붙는 소리 + 화상
         }
     }
 

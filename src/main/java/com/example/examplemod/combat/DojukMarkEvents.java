@@ -60,6 +60,9 @@ public class DojukMarkEvents {
         if (!(shooter.level() instanceof ServerLevel level)) {
             return;
         }
+        // 표창이 박히며 살이 찢어지는 소리 (2026-12-13)
+        level.playSound(null, target.getX(), target.getY() + target.getBbHeight() * 0.6, target.getZ(),
+                com.example.examplemod.registry.ModSounds.DOJUK_MARK.get(), net.minecraft.sounds.SoundSource.PLAYERS, 1.0F, 1.0F);
 
         // 이전 표식 표시가 남아 있으면 제거
         shooter.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA).ifPresent(data -> {

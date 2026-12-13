@@ -9,6 +9,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -151,6 +152,58 @@ public class CloneEntity extends PathfinderMob {
         if (!this.level().isClientSide && this.tickCount >= LIFETIME_TICKS && !this.isDeadOrDying()) {
             this.setHealth(0.0F);
         }
+    }
+
+    // ===== 평타 모션 (2026-12-13) =====
+    // 분신도 본체(사이보그)처럼 주먹을 뻗는 모션이 나오게 함. 여기는 "언제·어느 손으로 휘둘렀는지"만 기록하고,
+    // 실제 모션은 클라의 client.ClonePunchAnim이 그림 (이 클래스는 서버에서도 읽히므로 클라 전용 코드를 직접 못 부름).
+    //  - 서버: 본체가 양손을 번갈아 치듯 분신도 오른손 → 왼손 → 오른손 … 순서로 휘두름 (데미지·공격 간격은 그대로)
+    //  - 클라: 서버가 보낸 "휘둘렀다" 신호(어느 손인지 포함)를 받으면 시작 시각을 적어 둠
+    private int punchCount = 0;         // 서버: 지금까지 휘두른 횟수 (짝수 번째 = 오른손, 홀수 번째 = 왼손)
+    private int punchSerial = 0;        // 클라: 몇 번째 주먹인지 (0 = 아직 한 번도 안 휘두름)
+    private int punchStartAge = 0;      // 클라: 그 주먹을 시작한 시각 (tickCount)
+    private boolean punchLeft = false;  // 클라: 그 주먹이 왼손인지
+    private Object clientPunchState;    // 클라: 모션 재생 상태 (ClonePunchAnim이 넣고 꺼내 씀)
+
+    @Override
+    public void swing(InteractionHand hand, boolean updateSelf) {
+        if (this.level().isClientSide) {
+            this.punchSerial++;
+            this.punchStartAge = this.tickCount;
+            this.punchLeft = hand == InteractionHand.OFF_HAND;
+        } else {
+            hand = (this.punchCount++ % 2 == 0) ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+        }
+        super.swing(hand, updateSelf);
+    }
+
+    // 바닐라는 "팔 휘두르기 진행도"를 몬스터 계열(Monster)과 플레이어만 매 틱 갱신함. 분신은 그 계열이 아니라서
+    // 지금까지는 때려도 팔이 전혀 안 움직였음. 주먹 모션 파일을 못 읽었을 때 바닐라 팔 휘두르기라도 나오게 여기서 갱신
+    @Override
+    public void aiStep() {
+        this.updateSwingTime();
+        super.aiStep();
+    }
+
+    public int getPunchSerial() {
+        return this.punchSerial;
+    }
+
+    public int getPunchStartAge() {
+        return this.punchStartAge;
+    }
+
+    public boolean isPunchLeft() {
+        return this.punchLeft;
+    }
+
+    @Nullable
+    public Object getClientPunchState() {
+        return this.clientPunchState;
+    }
+
+    public void setClientPunchState(@Nullable Object state) {
+        this.clientPunchState = state;
     }
 
     // ===== 소멸 연출 (2026-11-15) =====

@@ -12,12 +12,12 @@ import javax.annotation.Nullable;
 import java.util.List;
 
 // 불사조 전용 무기 — 깃털 부채(현재)·불칼(은퇴)이 같이 쓰는 클래스:
-// 공격력 3, 공속 1.0회/초 (매우 느림), 명중 시 화상 (PhoenixEvents가 이 클래스로 판정해 적용)
+// 공격력 3, 공속 1.3회/초, 명중 시 화상 (PhoenixEvents가 이 클래스로 판정해 적용)
 public class FireBladeItem extends SwordItem {
 
     public FireBladeItem(Properties properties) {
-        // 공격력 3 (나무 0+2+1), 공격속도 1.0회/초 — DPS 3 + 화상 2
-        super(Tiers.WOOD, 2, -3.0F, properties);
+        // 공격력 3 (나무 0+2+1), 공격속도 1.3회/초 (4 - 2.7) — DPS 3.9 + 화상 2. 2026-12-13에 1.0 → 1.3 상향
+        super(Tiers.WOOD, 2, -2.7F, properties);
     }
 
     @Override

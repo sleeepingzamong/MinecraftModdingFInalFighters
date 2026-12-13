@@ -97,8 +97,8 @@ public class StunManager {
         removeStunSlow(player);
     }
 
-    // 스턴 동안 매 틱 다시 거는 구속 (VI, 0.6초짜리)
-    private static final int STUN_SLOW_AMP = 5, STUN_SLOW_TICKS = 12;
+    // 스턴 동안 걸어 두는 구속 (VI, 0.6초짜리) — 남은 시간이 STUN_SLOW_REFRESH틱 이하로 줄면 다시 0.6초로 채움
+    private static final int STUN_SLOW_AMP = 5, STUN_SLOW_TICKS = 12, STUN_SLOW_REFRESH = 3;
 
     // 스턴이 끝나는 순간 스턴용 구속만 바로 지움 (2026-11-21)
     // 예전엔 마지막에 건 0.6초가 남아서 스턴이 풀린 뒤에도 느리고 시야가 좁아져(화면 확대) 있었음 → 언 화면보다 늦게 풀렸음.
@@ -159,6 +159,18 @@ public class StunManager {
             STUNNED_UNTIL.remove(player.getUUID());
             BREAKABLE.remove(player.getUUID());
             removeStunSlow(player);   // 스턴 끝 = 느려짐·시야 좁아짐도 같이 끝
+            return;
+        }
+        // 스턴용 구속이 이미 그대로 걸려 있고 시간이 넉넉히 남았으면 다시 걸지 않음 (2026-12-13 최적화).
+        // 예전엔 매 틱 다시 걸었는데, 걸 때마다 "효과 갱신 + 이동속도 변경" 패킷이 본인과 주변 사람 모두에게 나갔음.
+        // 세기와 표시 설정이 같은 구속은 다시 걸어도 남은 시간만 늘어나므로(바닐라 MobEffectInstance.update),
+        // 남은 시간이 3틱 이하일 때만 채워도 스턴 내내 끊기지 않는 건 똑같고 패킷만 9분의 1로 줄어듦.
+        // 구속이 없거나(해커 버그 무시가 막음) 세기·표시가 다르면(해머 궁 경직이 덮음, 공포가 섞여 아이콘이 켜짐)
+        // 예전처럼 매 틱 다시 걸어서 결과가 예전과 같게 함
+        MobEffectInstance cur = player.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
+        if (cur != null && cur.getAmplifier() == STUN_SLOW_AMP
+                && !cur.isAmbient() && !cur.isVisible() && !cur.showIcon()
+                && cur.getDuration() > STUN_SLOW_REFRESH) {
             return;
         }
         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, STUN_SLOW_TICKS, STUN_SLOW_AMP, false, false));

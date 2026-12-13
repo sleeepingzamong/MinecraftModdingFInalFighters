@@ -27,10 +27,19 @@ public class PlayerAnimations {
             return;
         }
         if (mc.level.getEntity(entityId) instanceof AbstractClientPlayer clientPlayer) {
-            // 해머 궁·리볼버는 예전 그대로 CAST_LAYER(무릎 굽힘 보정 포함), 새 모션(해머 던지기 등)은 보정 없는 SKILL_LAYER
-            boolean legacy = "hammer_ultimate".equals(animName) || "gun_shot".equals(animName);
+            // 해머 궁은 맨 위 슬롯 HAMMER_ULT_LAYER, 리볼버는 예전 그대로 CAST_LAYER(무릎 굽힘 보정 포함),
+            // 새 모션(해머 던지기 등)은 보정 없는 SKILL_LAYER
+            ResourceLocation layerKey = "hammer_ultimate".equals(animName) ? HAMMER_ULT_LAYER
+                    : "gun_shot".equals(animName) ? CAST_LAYER : SKILL_LAYER;
             Tick.playCastAnimationOnLayer(clientPlayer,
-                    new ResourceLocation(ExampleMod.MODID, animName), legacy ? CAST_LAYER : SKILL_LAYER);
+                    new ResourceLocation(ExampleMod.MODID, animName), layerKey);
+            if (layerKey == SKILL_LAYER) {
+                // 달리던 중이면 달리기 팔 자세의 "팔 회전"만 바로 뺌 — 팔 위치는 그대로 (RunPoseArmGate 설명 참고)
+                RunPoseArmGate gate = RUN_ARM_GATES.get(clientPlayer);
+                if (gate != null) {
+                    gate.closeNow();
+                }
+            }
             if ("gun_shot".equals(animName)) {
                 ClientMotionTrails.onGunShot(clientPlayer);   // 총구 섬광
             }
@@ -53,8 +62,14 @@ public class PlayerAnimations {
     private static final ResourceLocation HAMMER_ULT_WAIT_ANIM = new ResourceLocation(ExampleMod.MODID, "hammer_ultimate_waiting");
     // 궁 대기모션 전용 슬롯 (전용 무릎 굽힘이 붙어 있어 기본 차징과 분리)
     private static final ResourceLocation WAIT_LAYER = new ResourceLocation(ExampleMod.MODID, "hammer_wait_layer");
-    // 1회성 시전 모션 전용 슬롯 (서버가 PlayAnimationS2CPacket으로 재생 지시)
+    // 1회성 시전 모션 전용 슬롯 (서버가 PlayAnimationS2CPacket으로 재생 지시) — 지금은 리볼버 gun_shot만 사용
     private static final ResourceLocation CAST_LAYER = new ResourceLocation(ExampleMod.MODID, "cast_layer");
+    // 해머 궁 시전 모션 전용 슬롯 (2026-12-13) — 달리기 팔 자세(5000)·가드 자세(6000)·BC 평타 모션(2000)보다 위.
+    // 예전엔 CAST_LAYER(46)에서 재생해서, 달리면서 궁을 쓰면 달리기 팔 자세가 궁 모션의 팔을 덮어
+    // 몸만 숙이고 팔·망치는 평소 들고 있는 자세 그대로였음. 궁 모션 1.5초 동안은 이 모션만 보이고,
+    // 끝나면 그때의 자세(달리기·가드·대기)로 자연스럽게 돌아감.
+    // 망치 자체의 움직임(휘둘러 땅에 박힘)은 hammer_ultimate.json의 right_item 키프레임 — tools/anim/hammer_ult_item.py로 생성
+    private static final ResourceLocation HAMMER_ULT_LAYER = new ResourceLocation(ExampleMod.MODID, "hammer_ult_layer");
 
     // 기본 이동 모션 (모든 캐릭터 공통): 걷기/달리기/뒷걸음 — 스킬 모션들보다 아래 깔림
     // Animation Overhaul 도입으로 기본 꺼둠 (둘 다 켜면 같은 부위를 두고 싸움) — AO를 빼면 true로
@@ -104,6 +119,10 @@ public class PlayerAnimations {
     private static final java.util.Map<net.minecraft.client.player.AbstractClientPlayer, LimbBendModifier> LOCO_MODIFIERS =
             new java.util.WeakHashMap<>();
 
+    // 플레이어별 "달리기 팔 자세의 팔 회전" 차단기 (팩토리에서 등록, 스킬 모션 시작/틱에서 여닫음)
+    private static final java.util.Map<net.minecraft.client.player.AbstractClientPlayer, RunPoseArmGate> RUN_ARM_GATES =
+            new java.util.WeakHashMap<>();
+
     private static boolean playing = false;
 
     // === 3단계) 셋업: 모든 플레이어에 빈 슬롯 등록 (MOD 버스) ===
@@ -136,9 +155,23 @@ public class PlayerAnimations {
                             return layer;
                         });
                 PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
+                        HAMMER_ULT_LAYER, 7000, player -> {
+                            // 해머 궁 시전 (맨 위 — 가드 자세보다도 위): 무릎 굽힘 키프레임은 위 CAST_LAYER와 같음
+                            ModifierLayer<IAnimation> layer = new ModifierLayer<>();
+                            layer.addModifierBefore(LimbBendModifier.legs(HAMMER_ULT_BEND_RIGHT, HAMMER_ULT_BEND_LEFT));
+                            return layer;
+                        });
+                PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
                         SKILL_LAYER, 45, player -> new ModifierLayer<>());          // 해머 던지기 등 (보정 없음)
                 PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
-                        RUN_LOWER_LAYER, 5000, player -> new ModifierLayer<>());   // BC 자세(~2000)보다 위
+                        RUN_LOWER_LAYER, 5000, player -> {
+                            // BC 자세(~2000)보다 위. 스킬 모션 중 팔 회전만 빼는 차단기를 맨 바깥에 붙임
+                            ModifierLayer<IAnimation> layer = new ModifierLayer<>();
+                            RunPoseArmGate gate = new RunPoseArmGate();
+                            layer.addModifierBefore(gate);
+                            RUN_ARM_GATES.put(player, gate);
+                            return layer;
+                        });
                 PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
                         GUARD_LAYER, 6000, player -> new ModifierLayer<>());       // 달리기 팔 자세보다도 위 (가드가 우선)
                 PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(
@@ -226,6 +259,18 @@ public class PlayerAnimations {
                 return RUN_KATANA_ANIM;
             }
             return null;
+        }
+
+        // 1회성 스킬 모션(SKILL_LAYER — 지금은 해머 던지기)이 재생 중인지 (2026-12-13)
+        // 마지막 동작이 끝나고 원래 자세로 되돌아가는 3틱은 "재생 중"으로 치지 않음.
+        // 달리기 팔 자세(5000)가 스킬 모션(45)보다 위라, 예전엔 달리면서 던지면 던지는 팔 동작이
+        // 통째로 가려졌음 → 재생 중엔 달리기 팔 자세의 팔 회전만 뺌 (RunPoseArmGate)
+        @SuppressWarnings("unchecked")
+        private static boolean isSkillCastPlaying(AbstractClientPlayer clientPlayer) {
+            ModifierLayer<IAnimation> skillLayer = (ModifierLayer<IAnimation>)
+                    PlayerAnimationAccess.getPlayerAssociatedData(clientPlayer).get(SKILL_LAYER);
+            return skillLayer != null && skillLayer.getAnimation() instanceof KeyframeAnimationPlayer anim
+                    && anim.isActive() && anim.getTick() < anim.getData().endTick;
         }
 
         // 달리기 자세 전환용 짧은 페이드 (전환이 튀지 않게)
@@ -335,6 +380,13 @@ public class PlayerAnimations {
                 ModifierLayer<IAnimation> runLowerLayer = (ModifierLayer<IAnimation>)
                         PlayerAnimationAccess.getPlayerAssociatedData(clientPlayer).get(RUN_LOWER_LAYER);
                 if (runLowerLayer != null) {
+                    // 스킬 모션(해머 던지기) 재생 중엔 달리기 팔 자세의 팔 회전만 뺌 — 끝나면 5틱에 걸쳐 되돌아옴.
+                    // 팔 위치(어깨 자리)는 달리기 몸통에 맞춘 것이라 그대로 둠
+                    RunPoseArmGate armGate = RUN_ARM_GATES.get(clientPlayer);
+                    if (armGate != null) {
+                        armGate.step(!isSkillCastPlaying(clientPlayer));
+                    }
+
                     // 회전 베기 중엔 달리기 팔 자세를 적용하지 않음 (회전 자세를 덮어써서 모델이 망가짐)
                     ResourceLocation wantedPose = clientPlayer.isSprinting()
                             && !ClientSpinState.isSpinning(clientPlayer)

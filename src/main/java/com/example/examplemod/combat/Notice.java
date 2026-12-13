@@ -29,5 +29,7 @@ public final class Notice {
         LAST_TICK.put(id, now);
         LAST_TEXT.put(id, text);
         ModMessages.sendToPlayer(new NoticeS2CPacket(text), player);
+        // 실패 "뚝뚝" — 본인에게만, 작게 (같은 문구 연타는 위에서 걸러져 소리도 안 겹침)
+        player.playNotifySound(com.example.examplemod.registry.ModSounds.SKILL_FAIL.get(), net.minecraft.sounds.SoundSource.PLAYERS, 0.5F, 1.0F);
     }
 }

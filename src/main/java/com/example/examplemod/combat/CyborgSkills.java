@@ -35,6 +35,21 @@ public class CyborgSkills implements CharacterSkills {
                 c -> c.isAlive() && player.getUUID().equals(c.getOwnerUUID())).size() < 2;
     }
 
+    // 이 플레이어가 소환한 분신을 전부 바로 없앰 (2026-11-28: 상태초기화·캐릭터 변경 때 — 소멸 연출·소리 없이)
+    // 주인이 다른 차원으로 갔어도 찾도록 모든 차원을 봄. 목록을 먼저 모은 뒤 지움 (도는 중에 지우면 안 됨)
+    public static void removeClones(ServerPlayer player) {
+        if (player.getServer() == null) {
+            return;
+        }
+        for (ServerLevel level : player.getServer().getAllLevels()) {
+            for (CloneEntity clone : level.getEntities(
+                    net.minecraft.world.level.entity.EntityTypeTest.forClass(CloneEntity.class),
+                    c -> player.getUUID().equals(c.getOwnerUUID()))) {
+                clone.discard();
+            }
+        }
+    }
+
     @Override
     public void useSkill2(ServerPlayer player, int chargeTick) {
         // 분신 소환: 플레이어 스킨 분신이 10초간 주변 적을 근접 공격한다. (최대 2개)

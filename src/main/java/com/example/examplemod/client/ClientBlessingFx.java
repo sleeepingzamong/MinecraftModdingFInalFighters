@@ -10,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -17,6 +18,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -62,6 +64,10 @@ public class ClientBlessingFx {
     private static final int STREAM_TRAVEL = 8;    // 빛 줄기가 가슴에 닿기까지
     private static final int STREAM_LIFE = 16;
     private static final double VIEW_DIST_SQR = 160 * 160;
+    // 화면 밖 가호를 건너뛸 때 쓰는 상자 (가호 발밑 기준) — 가호 하나가 그리는 것 전부를 넉넉히 덮어야 함:
+    //  가로 3칸: 다시 맺힐 때 모여드는 빛 가루가 결정에서 최대 2.1칸 / 아래 1칸: 맺히는 순간 번쩍(반지름 1.5칸)이
+    //  발밑보다 0.5칸쯤 아래까지 / 위 27칸: 빛기둥 끝(결정 위 최대 24.5칸). 연출 크기를 키우면 이 값도 같이 키울 것
+    private static final double CULL_SIDE = 3.0, CULL_DOWN = 1.0, CULL_UP = 27.0;
 
     private record Stream(Vec3 from, int playerId, boolean god, int start) {
     }
@@ -234,16 +240,25 @@ public class ClientBlessingFx {
             return;
         }
         Vec3 cam = event.getCamera().getPosition();
+        float pt = event.getPartialTick();
+        // 화면 밖 가호는 그리지 않음 (2026-12-13 최적화) — 가호 하나에 금 고리·빛무리·빛기둥·빛 가루까지 정점 1,500여 개를
+        // 매 프레임 계산하는데, 안 보일 땐 건너뜀 (어차피 화면 밖이라 결과는 같음).
+        // 받는 순간의 빛 줄기·번쩍, 보호막, 깨진 조각은 아래에서 따로 그리므로 가호가 화면 밖이어도 그대로 나옴
+        Frustum frustum = null;   // 가호가 있을 때만 만듦
         List<BlessingEntity> blessings = new ArrayList<>();
         for (Entity e : mc.level.entitiesForRendering()) {
             if (e instanceof BlessingEntity bl && bl.position().distanceToSqr(cam) < VIEW_DIST_SQR) {
-                blessings.add(bl);
+                if (frustum == null) {
+                    frustum = FxDraw.viewFrustum(event);
+                }
+                if (frustum.isVisible(cullBox(bl, pt))) {
+                    blessings.add(bl);
+                }
             }
         }
         if (blessings.isEmpty() && STREAMS.isEmpty() && FLASHES.isEmpty() && SHARDS.isEmpty() && BUBBLES.isEmpty()) {
             return;
         }
-        float pt = event.getPartialTick();
         int now = ClientSkillFx.now();
         float t = now + pt;
         long gameTime = mc.level.getGameTime();
@@ -274,6 +289,14 @@ public class ClientBlessingFx {
         drawBubbles(glow, mc, pt, t, now, true);
         drawShards(glow, pt, now, true);
         buffers.endBatch(ModRenderTypes.FX_GLOW);
+    }
+
+    // 가호 하나가 그리는 것 전부(결정·금 고리·빛무리·빛기둥·빛 가루)를 덮는 상자 — 이게 화면에 안 걸리면 안 그림
+    private static AABB cullBox(BlessingEntity bl, float pt) {
+        Vec3 p = bl.getPosition(pt);
+        // 빛기둥 끝은 평소 위 27칸 안. 기억해 둔 천장 높이가 그보다 높으면(가호를 옮긴 직후 1초 등) 그 높이까지 덮음
+        double top = Math.max(p.y + CULL_UP, BEAM_TOP.getOrDefault(bl.getId(), p.y) + 1.0);
+        return new AABB(p.x - CULL_SIDE, p.y - CULL_DOWN, p.z - CULL_SIDE, p.x + CULL_SIDE, top, p.z + CULL_SIDE);
     }
 
     private static Vec3 crystalPos(BlessingEntity bl, float pt, float t) {

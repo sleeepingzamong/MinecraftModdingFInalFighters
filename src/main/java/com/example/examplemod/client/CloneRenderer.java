@@ -90,6 +90,18 @@ public class CloneRenderer extends MobRenderer<CloneEntity, PlayerModel<CloneEnt
                 GhostRender.skinOnly(buffers, skin, 1F, 1F, 1F, a * 0.7F), light, -l.x() * shift, -jy, -l.z() * shift); // 흰빛 (오른쪽)
     }
 
+    // 평타 모션 (2026-12-13): 주먹을 뻗을 때 몸 전체를 비틀고 숙임 (허리 높이 0.7칸을 축으로, ClonePunchAnim.applyBody).
+    // 머리·팔·다리의 움직임은 CloneModel 쪽에서 입힘. 주먹 모션 중이 아니면 아무것도 안 함
+    @Override
+    protected void setupRotations(CloneEntity entity, com.mojang.blaze3d.vertex.PoseStack poseStack,
+                                  float ageInTicks, float bodyYaw, float partialTick) {
+        super.setupRotations(entity, poseStack, ageInTicks, bodyYaw, partialTick);
+        ClonePunchAnim.State punch = ClonePunchAnim.current(entity, partialTick);
+        if (punch != null) {
+            ClonePunchAnim.applyBody(punch, poseStack);
+        }
+    }
+
     @Override
     public ResourceLocation getTextureLocation(CloneEntity entity) {
         UUID owner = entity.getOwnerUUID();

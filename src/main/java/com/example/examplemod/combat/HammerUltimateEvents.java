@@ -30,6 +30,8 @@ public class HammerUltimateEvents {
     // =================================================
 
     private static final int CAST_LOCK_TICKS = 30;      // 시전 경직 (시전 모션 1.5초와 동일)
+    private static final int CAST_SLOW_AMP = 6;         // 경직 중 구속 세기 (VII — 이동 거의 불가)
+    private static final int CAST_SLOW_TAIL = 4;        // 경직 마지막 틱에 걸리는 구속 길이 (경직이 풀린 뒤 0.15초쯤 더 느림)
 
     private static final Map<UUID, Long> PENDING = new HashMap<>();   // 시전자 → 균열 발동 예정 시각
     private static final Map<UUID, Long> CASTING = new HashMap<>();   // 시전자 → 시전 경직 종료 시각
@@ -60,7 +62,20 @@ public class HammerUltimateEvents {
             if (level.getGameTime() >= castUntil || !player.isAlive()) {
                 CASTING.remove(player.getUUID());
             } else {
-                player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 4, 6, false, false));
+                // 경직이 끝날 때까지의 구속을 한 번에 걸어 둠 (2026-12-13 최적화).
+                // 예전엔 4틱짜리를 매 틱 다시 걸어서, 그때마다 효과·이동속도 패킷이 본인과 주변 사람 모두에게 나갔음.
+                // 풀리는 시각은 예전과 같음: 예전엔 마지막 틱(castUntil - 1)에 건 4틱이 남았으니
+                // 지금부터 필요한 길이 = (castUntil - 1 - 지금) + 4. 이미 그만큼 걸려 있으면 건너뜀.
+                // 구속이 지워졌거나 세기·표시가 달라졌으면(공포가 섞여 아이콘이 켜짐 등) 예전처럼 다시 걺.
+                // 주의: 경직을 도중에 끊는 길(clear)은 지금 전부 효과도 같이 지움(상태초기화·사망·부활).
+                //       효과를 안 지우고 경직만 끊는 기능을 새로 만들면 이 구속도 같이 지워야 함
+                int want = (int) (castUntil - 1 - level.getGameTime()) + CAST_SLOW_TAIL;
+                MobEffectInstance cur = player.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
+                if (cur == null || cur.getAmplifier() != CAST_SLOW_AMP
+                        || cur.isAmbient() || cur.isVisible() || cur.showIcon()
+                        || cur.getDuration() < want) {
+                    player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, want, CAST_SLOW_AMP, false, false));
+                }
             }
         }
 

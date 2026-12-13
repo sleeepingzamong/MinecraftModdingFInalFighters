@@ -3,7 +3,6 @@ package com.example.examplemod.network;
 import com.example.examplemod.combat.CharacterType;
 import com.example.examplemod.combat.PlayerCharacterManager;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
 
@@ -39,11 +38,7 @@ public class SelectCharacterC2SPacket {
             ServerPlayer player = context.getSender();
 
             if (player != null) {
-                PlayerCharacterManager.setCharacter(player, characterType);
-
-                player.sendSystemMessage(Component.literal(
-                        "캐릭터가 " + characterType.getDisplayName() + "으로 선택되었습니다."
-                ));
+                PlayerCharacterManager.setCharacter(player, characterType);   // 채팅 안내 없음 (2026-11-28 사용자 요청)
             }
         });
 

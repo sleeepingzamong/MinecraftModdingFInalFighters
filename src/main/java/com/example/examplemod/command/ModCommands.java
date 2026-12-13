@@ -5,7 +5,6 @@ import com.example.examplemod.combat.CharacterType;
 import com.example.examplemod.combat.PlayerCharacterManager;
 import com.example.examplemod.network.ModMessages;
 import com.example.examplemod.network.OpenSelectScreenS2CPacket;
-import net.minecraft.network.chat.Component;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -75,8 +74,7 @@ public class ModCommands {
     // 직업을 NONE으로 되돌림 — setCharacter가 체력·스태미나 리셋과 캐릭터 무기 회수까지 처리
     private static int remove(Collection<ServerPlayer> players) {
         for (ServerPlayer player : players) {
-            PlayerCharacterManager.setCharacter(player, CharacterType.NONE);
-            player.sendSystemMessage(Component.literal("직업이 제거되었습니다."));
+            PlayerCharacterManager.setCharacter(player, CharacterType.NONE);   // 채팅 안내 없음 (2026-11-28 사용자 요청)
         }
         return players.size();
     }
@@ -94,8 +92,7 @@ public class ModCommands {
     // 모든 상태 효과 제거 (스턴·키반전·버프·표식·빙결·물약 효과 등 — StatusCleanser가 처리)
     private static int clearStatus(Collection<ServerPlayer> players) {
         for (ServerPlayer player : players) {
-            com.example.examplemod.combat.StatusCleanser.clearAll(player);
-            player.sendSystemMessage(Component.literal("모든 상태 효과가 제거되었습니다."));
+            com.example.examplemod.combat.StatusCleanser.clearAll(player);   // 채팅 안내 없음
         }
         return players.size();
     }
@@ -140,8 +137,7 @@ public class ModCommands {
     // 궁극기 게이지만 0으로 초기화
     private static int resetUltimate(Collection<ServerPlayer> players) {
         for (ServerPlayer player : players) {
-            com.example.examplemod.combat.UltimateGaugeManager.resetGauge(player);
-            player.sendSystemMessage(Component.literal("궁극기 게이지가 초기화되었습니다."));
+            com.example.examplemod.combat.UltimateGaugeManager.resetGauge(player);   // 채팅 안내 없음
         }
         return players.size();
     }

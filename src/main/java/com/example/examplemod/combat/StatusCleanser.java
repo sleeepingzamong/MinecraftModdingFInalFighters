@@ -12,18 +12,28 @@ import net.minecraftforge.fml.common.Mod;
 // — 스턴, 해커 궁(키반전)·버그무시, 검사 패링·강화, 광전사 격노·광폭화·분노,
 //   해머 궁 경직·회전, 도적 표식, 룰렛 연출, 바닐라 물약 효과, 빙결, 공포 표식, 스태미나까지
 // (궁극기 게이지는 건드리지 않음 — /removeultimate로 별도 관리)
+// 사이보그 분신: 상태초기화 명령·캐릭터 변경 때는 같이 없앰 (2026-11-28 사용자 요청).
+//   죽었을 때는 예전처럼 남겨 둠 — 분신은 주인이 죽어도 10초 수명까지 싸우는 게 지금 규칙이라 그대로
 @Mod.EventBusSubscriber(modid = ExampleMod.MODID)
 public class StatusCleanser {
 
-    // 죽으면 자동으로 전체 상태 정리
+    // 죽으면 자동으로 전체 상태 정리 (분신은 남김)
     @SubscribeEvent
     public static void onDeath(LivingDeathEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            clearAll(player);
+            clearAll(player, false);
         }
     }
 
+    // 명령어 /상태초기화, 캐릭터 변경(PlayerCharacterManager.setCharacter): 분신까지 전부
     public static void clearAll(ServerPlayer player) {
+        clearAll(player, true);
+    }
+
+    private static void clearAll(ServerPlayer player, boolean removeClones) {
+        if (removeClones) {
+            CyborgSkills.removeClones(player);     // 사이보그 분신 (소환한 것 전부, 바로)
+        }
         // ===== 모드 상태 =====
         StunManager.clear(player);                 // 스턴 (해머 투척·궁, 눈덩이, 글리치)
         GuardManager.clear(player);                // 방어 자세
