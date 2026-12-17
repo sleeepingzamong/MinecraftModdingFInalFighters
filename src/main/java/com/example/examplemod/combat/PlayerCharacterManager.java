@@ -167,6 +167,22 @@ public class PlayerCharacterManager {
         }
     }
 
+    // 이 플레이어를 보고 있는 사람들에게 "지금 장비"를 6칸 전부(빈 칸 포함) 다시 알림 (2026-12-13)
+    // 왜: 바닐라는 "지난번에 알린 것과 달라진 칸"만 알리는데, 막 리스폰한 새 몸은 그 기록이 전부 빈 칸으로 시작함.
+    //  그런데 새 몸이 처음 보일 때는 그때 들고 있던 장비(keepInventory로 넘어온 무기·의상)를 따로 보내 줌.
+    //  → 리스폰 직후 첫 틱이 돌기 전에 /clear·/characterremove로 장비가 지워지면 "빈 칸 → 빈 칸"이라 아무것도 안 알려져서,
+    //    남들 화면에만 예전 무기·의상이 계속 남았음 (본인 화면은 인벤토리 동기화가 따로라 정상).
+    //  이후에 명령어를 다시 써도 서버엔 이미 없으니 바뀐 게 없어서 안 지워졌음.
+    public static void resendEquipment(ServerPlayer player) {
+        java.util.List<com.mojang.datafixers.util.Pair<net.minecraft.world.entity.EquipmentSlot, ItemStack>> list =
+                new java.util.ArrayList<>();
+        for (net.minecraft.world.entity.EquipmentSlot slot : net.minecraft.world.entity.EquipmentSlot.values()) {
+            list.add(com.mojang.datafixers.util.Pair.of(slot, player.getItemBySlot(slot).copy()));
+        }
+        player.serverLevel().getChunkSource().broadcast(player,
+                new net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket(player.getId(), list));
+    }
+
     public static CharacterType getCharacter(Player player) {
         return player.getCapability(PlayerCombatDataProvider.PLAYER_COMBAT_DATA)
                       .map(data -> data.getCharacter())

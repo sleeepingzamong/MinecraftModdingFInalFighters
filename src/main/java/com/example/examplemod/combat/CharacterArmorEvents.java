@@ -28,6 +28,11 @@ public class CharacterArmorEvents {
             PlayerCharacterManager.ensureCharacterArmor(player);
             player.inventoryMenu.broadcastChanges();
         }
+        // 새 몸(리스폰·접속)의 처음 몇 틱: 보는 사람들에게 장비를 통째로 다시 알림
+        // (리스폰 직후 장비가 지워지면 남들 화면에만 예전 무기·의상이 남던 문제 — resendEquipment 설명 참고)
+        if (player.tickCount <= 2) {
+            PlayerCharacterManager.resendEquipment(player);
+        }
         if (player.tickCount % 10 != 0) {
             return;   // 0.5초마다 검사 (복제 시도 틈을 최소화)
         }

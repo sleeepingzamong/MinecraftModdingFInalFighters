@@ -66,5 +66,7 @@ public class StatusCleanser {
         // ===== 클라이언트 표시 리셋 =====
         ModMessages.sendToTrackingAndSelf(new FearS2CPacket(player.getId(), 0), player);   // 머리 위 귀신
         CombatSync.syncStats(player);              // HUD 갱신
+        // 남들 화면의 내 장비를 지금 상태로 강제로 맞춤 — 리스폰 직후 장비가 지워져 남들에게만 무기·의상이 남던 문제 (2026-12-13)
+        PlayerCharacterManager.resendEquipment(player);
     }
 }
